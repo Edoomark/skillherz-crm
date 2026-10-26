@@ -5,6 +5,7 @@ Documentazione del DB tecnico. Per il *perche'* delle scelte: `../DECISIONI.md`.
 Migrazioni che compongono lo schema attuale:
 - `20261026153000_fondamenta_crm.sql` — schema, ruolo, audit
 - `20261026160000_tabelle_dominio.sql` — 6 tabelle, vincoli, trigger
+- `20261026170000_consensi_minori.sql` — tabella + 3 trigger per minori < 14
 
 ## Panoramica
 
@@ -15,7 +16,8 @@ crm (schema)
 ├── moduli            un modulo di raccolta per sito
 ├── moduli_versioni   definizione immutabile dei campi
 ├── chiavi            chiave pubblica sola scrittura
-└── invii             il dato ricevuto
+├── invii             il dato ricevuto
+└── consensi_minori   richieste di consenso ai genitori (token UUID monouso)
 ```
 
 Isolato da `public` (gestionale). Nessuna FK verso altri schemi.
@@ -124,7 +126,30 @@ Indici:
 - `(ip, creato_il desc)` — antispam
 - GIN su `dati_specifici` — ricerca dentro il JSON
 
-## Trigger (9)
+### `crm.consensi_minori`
+Richiesta di consenso al genitore per invii di minori < 14. Vive solo per i moduli con `richiede_maggiore_14=true` (oggi: `studenti`, non ancora attivo).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `invio_id` | uuid FK → `crm.invii` | ON DELETE RESTRICT (audit) |
+| `token` | text unique | regex CHECK `^[0-9a-f]{8}-...{12}$` (UUID 36 char) |
+| `email_genitore` | text not null | deve combaciare con `crm.invii.email_genitore` |
+| `esito` | text CHECK | `in_attesa` \| `accettato` \| `rifiutato` \| `scaduto` |
+| `scadenza_il` | timestamptz | default `now() + 30 giorni` |
+| `risposto_il` | timestamptz | NOT NULL se esito ∈ {accettato, rifiutato} |
+| `ip_risposta` | inet | prova di consenso GDPR |
+| audit standard + `eliminato_il` | | |
+
+Vincoli:
+- `chk_consensi_minori_token_formato`: formato UUID canonico
+- `chk_consensi_minori_risposta_coerente`: se accettato/rifiutato → `risposto_il` NOT NULL
+- `chk_consensi_minori_scadenza_futura`: `scadenza_il > creato_il`
+- `uniq_consensi_minori_in_attesa` (partial): un solo `in_attesa` per invio
+
+Indici: `(invio_id)`, `(scadenza_il) where in_attesa`, `(email_genitore)`.
+
+## Trigger (12)
 
 | Trigger | Tabella | Cosa fa |
 |---|---|---|
@@ -137,6 +162,10 @@ Indici:
 | `trg_invii_audit` | invii | id. |
 | `trg_invii_coerenza_minori` | invii | minore puo' essere solo in_attesa_consenso o consenso_rifiutato |
 | `trg_invii_prova_da_chiave` | invii | `prova` = (chiave.ambiente = 'test') |
+| `trg_consensi_minori_audit` | consensi_minori | set audit on insert/update |
+| `trg_consensi_minori_valida_invio` | consensi_minori | invio deve essere minore + email combaciante |
+| `trg_consensi_minori_propaga_stato` | consensi_minori | esito → aggiorna `crm.invii.stato` |
+| `trg_consensi_minori_token_immutabile` | consensi_minori | blocca UPDATE sul token |
 
 Funzioni helper:
 - `crm.set_audit_fields()` — audit insert+update
@@ -144,6 +173,9 @@ Funzioni helper:
 - `crm.vieta_modifica_versioni()` — raise exception
 - `crm.coerenza_stato_minori()` — raise se minore con stato sbagliato
 - `crm.set_prova_da_chiave()` — lookup chiave, imposta prova
+- `crm.consenso_minori_valida_invio()` — valida invio target + email combaciante
+- `crm.consenso_minori_propaga_stato()` — aggiorna `crm.invii.stato`
+- `crm.consenso_minori_token_immutabile()` — blocca UPDATE sul token
 
 ## Ruoli e GRANT
 
@@ -151,7 +183,7 @@ Ruolo `crm_api`:
 - `LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`
 - `USAGE` su schema `crm`
 - `SELECT, INSERT, UPDATE, DELETE` sulle tabelle future (via `ALTER DEFAULT PRIVILEGES`)
-- `GRANT` esplicito: `INSERT, SELECT, UPDATE` su `crm.invii`; `SELECT` sulle altre
+- `GRANT` esplicito: `INSERT, SELECT, UPDATE` su `crm.invii` e `crm.consensi_minori`; `SELECT` sulle altre
 - `REVOKE ALL` su `public` e `auth` (bretelle difensive)
 
 In locale: password `crm_api_locale`.

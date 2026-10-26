@@ -28,22 +28,16 @@ Chiusa il 2026-10-26.
 - ✅ API Hono `POST /v1/submit` + `GET /health` end-to-end in locale
 - ✅ Smoke test SQL (7 vincoli) + smoke test HTTP (8 scenari) tutti verdi
 
-## Fase 2 — SDK e integrazione landing locale 🚧
+## Fase 2 — SDK e integrazione landing locale ✅
 
-Obiettivo: pronto per collegare in locale una landing al CRM nuovo in parallelo al vecchio Apps Script.
+Chiusa il 2026-10-26.
 
-- ⬜ `packages/sdk/src/index.ts`: funzione `inviaForm(payload, opts)` riusabile
-  - Zero dipendenze runtime (fetch nativo, `keepalive: true`)
-  - Opts: `{ endpoint: string, chiave: string, timeoutMs?: number }`
-  - Return: `Promise<{ok: boolean, ...}>` — mai throw per errori HTTP, solo per crash catastrofici
-- ⬜ `docs/riferimento/snippet-landing.md`: snippet pronto (15 righe JS) da incollare accanto al blocco esistente nelle landing. Doppia fetch.
-- ⬜ Test Vitest minimali
-  - `packages/schemi`: parsing si/sì/no → boolean, `separaDatiSpecifici`
-  - `apps/api`: schema valido, versione sbagliata, honeypot, antispam
-- ⬜ `docs/riferimento/avvio-locale.md`: procedura "da zero" per chi riapre il repo
-- ⬜ Script `scripts/seed-dev.ts` per rigenerare dati di prova riproducibili
-
-Chiude quando: una landing locale puo' inviare al CRM con l'SDK e vedere l'invio in `crm.invii`, test verdi, documentazione completa.
+- ✅ `packages/sdk/src/index.ts`: funzione `inviaForm(payload, opts)` riusabile (fetch nativo, keepalive, timeout, mai-throw) — commit `9a57ed2`
+- ✅ `docs/riferimento/snippet-landing.md`: snippet pronto + mapping per orientamento/imprese/talentmatching — commit `4bf0a8e`
+- ✅ Test Vitest: schemi 14/14, sdk 7/7, api 9/9 — commit `f0b33e8`
+- ✅ `docs/riferimento/avvio-locale.md`: procedura "da zero" + sezione comandi di sviluppo
+- ✅ `scripts/seed-dev.ts` + `pnpm seed:dev`: 3 moduli con chiavi test stabili — commit `4bf0a8e`
+- ✅ Anticipata: migrazione `crm.consensi_minori` + trigger di coerenza (schema Fase 5 pronto) — commit `60e39db`
 
 ## Fase 3 — Pilota orientamento in produzione 🛑
 
@@ -70,11 +64,8 @@ Chiude quando: 3 landing (senza minori) girano stabili con la convivenza.
 
 Il pezzo piu' delicato dell'intero progetto.
 
-- ⬜ Nuova migrazione: tabella `crm.consensi_minori`
-  - `id uuid, invio_id uuid FK, token uuid unique, email_genitore text`
-  - `inviato_il, scade_il (+30gg), confermato_il, rifiutato_il, cancellato_il`
-  - `motivo_rifiuto text`
-  - trigger che sincronizza `crm.invii.stato` con `consensi_minori.*`
+- ✅ Migrazione `crm.consensi_minori` (anticipata in Fase 2):
+  `id, invio_id FK, token UUID unique monouso, email_genitore, esito, scadenza_il (+30gg), risposto_il, ip_risposta`, + trigger di coerenza e propagazione stato invio — commit `60e39db`
 - ⬜ Endpoint `POST /v1/consenso/:token` con `{scelta: "conferma"|"rifiuta"}`
 - ⬜ Mail al genitore via Resend (`edoolearning.com` come mittente)
 - ⬜ Riuso della pagina `/studenti/consenso` del repo landing (gia' esiste, chiama lo stesso endpoint; va solo rediretta al CRM)

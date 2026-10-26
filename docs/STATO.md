@@ -7,7 +7,7 @@
 **Ramo corrente:** `docs/governance-progetto`
 **Ultimo commit:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
 **Ultimo commit tecnico:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
-**Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
+**Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
 
