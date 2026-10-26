@@ -28,6 +28,8 @@ type Modulo = {
   consenso_testo: string;
   campi: Array<{ nome: string; tipo: string; obbligatorio: boolean }>;
   chiave_test: string;
+  /** Se true, il modulo attiva il flusso di consenso del genitore. */
+  richiede_maggiore_14?: boolean;
 };
 
 const CLIENTE_NOME = "Edoomark";
@@ -82,6 +84,24 @@ const MODULI: Modulo[] = [
       { nome: "dipendenti", tipo: "text", obbligatorio: false },
     ],
     chiave_test: "pub_test_098f6bcd4621d373cade4e832627b4f6",
+  },
+  {
+    nome: "studenti",
+    descrizione:
+      "Form studenti (landing /studenti) — unico modulo con flusso minori < 14 (richiede_maggiore_14=true).",
+    consenso_versione: "v1-studenti-20261026",
+    consenso_testo:
+      "Ho letto l'informativa privacy. Se sei minore di 14 anni e' obbligatoria l'autorizzazione di un genitore via email.",
+    campi: [
+      { nome: "nome", tipo: "text", obbligatorio: true },
+      { nome: "cognome", tipo: "text", obbligatorio: true },
+      { nome: "email", tipo: "email", obbligatorio: true },
+      { nome: "citta", tipo: "text", obbligatorio: false },
+      { nome: "interesse", tipo: "text", obbligatorio: false },
+      { nome: "eta", tipo: "text", obbligatorio: false },
+    ],
+    chiave_test: "pub_test_5ebe2294ecd0e0f08eab7690d2a6ee69",
+    richiede_maggiore_14: true,
   },
 ];
 
@@ -173,7 +193,7 @@ async function main(): Promise<void> {
           ) values (
             ${modulo!.id}, ${prossimo}, ${sql.json(m.campi as never)},
             ${m.consenso_testo}, ${m.consenso_versione},
-            false, now()
+            ${m.richiede_maggiore_14 ?? false}, now()
           )
           returning id
         `;

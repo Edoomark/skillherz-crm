@@ -1,16 +1,15 @@
 // API CRM — Worker Cloudflare (Hono).
 //
 // Endpoint:
-//   GET  /health      — probe
-//   POST /v1/submit   — riceve il form di una landing
+//   GET  /health                   — probe
+//   POST /v1/submit                — riceve il form di una landing
+//   GET  /v1/consenso/:token       — metadati del consenso del genitore
+//   POST /v1/consenso/:token       — scelta del genitore ({scelta: 'conferma'|'rifiuta'})
 //
-// Autenticazione: header `X-CRM-Key` con una chiave `pub_live_...` o
-// `pub_test_...` registrata in `crm.chiavi`. La chiave e' sola scrittura:
-// non legge nulla, non e' un segreto (sta in chiaro nel codice della landing).
-//
-// Verifica origine: `Origin` HTTP del browser deve corrispondere (per hostname
-// o sottodominio) a uno dei `crm.chiavi.domini_ammessi`. Vuoto = tutto permesso
-// (utile in locale).
+// Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
+// `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
+// `/v1/consenso/:token` sono pubblici: il token UUID monouso e' la credenziale
+// (vive nel link inviato per email al genitore).
 //
 // Risposta: lo stesso formato del vecchio Apps Script,
 //   { ok: true, titolo, messaggio }  oppure  { ok: false, error }
@@ -188,10 +187,13 @@ app.post("/v1/submit", async (c) => {
       typeof p.secondi === "number" && p.secondi < SECONDI_MIN_COMPILAZIONE;
     let stato: string = honeypot || antispam ? "spam" : "nuovo";
 
-    // Minori
+    // Minori. Skippato se e' spam: lo honeypot/antispam identifica un bot,
+    // non un utente reale. Marcare un bot come "minore" romperebbe il trigger
+    // `coerenza_stato_minori` (stato='spam' incompatibile con maggiore_14=false)
+    // e ci farebbe generare un token di consenso per nessuno.
     let maggiore_14: boolean | null = null;
     let email_genitore: string | null = null;
-    if (r.richiede_maggiore_14) {
+    if (r.richiede_maggiore_14 && stato !== "spam") {
       if (typeof p.maggiore14 !== "boolean") {
         return c.json<Risposta>(
           { ok: false, error: "campo maggiore14 obbligatorio per questo modulo" },
@@ -225,27 +227,67 @@ app.post("/v1/submit", async (c) => {
       c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ||
       null;
 
-    await sql`
-      insert into crm.invii (
-        cliente_id, sito_id, modulo_id, versione_id, chiave_id,
-        email, nome, cognome, telefono,
-        consenso_privacy, consenso_marketing, consenso_versione,
-        maggiore_14, email_genitore,
-        campagna, pagina,
-        utm_source, utm_medium, utm_campaign,
-        secondi_compilazione, origin, ip,
-        dati_specifici, stato
-      ) values (
-        ${r.cliente_id}, ${r.sito_id}, ${r.modulo_id}, ${r.versione_id}, ${r.chiave_id},
-        ${p.email ?? null}, ${p.nome ?? null}, ${p.cognome ?? null}, ${p.telefono ?? null},
-        ${p.consenso_privacy}, ${p.consenso_marketing ?? null}, ${p.consenso_versione},
-        ${maggiore_14}, ${email_genitore},
-        ${p.campagna ?? null}, ${p.pagina ?? null},
-        ${p.utm_source ?? null}, ${p.utm_medium ?? null}, ${p.utm_campaign ?? null},
-        ${p.secondi ?? null}, ${origin || null}, ${ipClient},
-        ${sql.json(datiSpecifici as never)}, ${stato}
-      )
-    `;
+    // Minore valido ma non spam: oltre all'invio generiamo il token del
+    // consenso genitore. Tutto in una transazione: se la seconda INSERT
+    // fallisce, nessun invio di minore resta senza token (CONTESTO sez. 2
+    // punto 6: il token monouso e' obbligatorio).
+    const genereraToken =
+      maggiore_14 === false &&
+      email_genitore !== null &&
+      stato === "in_attesa_consenso";
+
+    if (genereraToken) {
+      await sql.begin(async (tx) => {
+        const [inv] = await tx<{ id: string }[]>`
+          insert into crm.invii (
+            cliente_id, sito_id, modulo_id, versione_id, chiave_id,
+            email, nome, cognome, telefono,
+            consenso_privacy, consenso_marketing, consenso_versione,
+            maggiore_14, email_genitore,
+            campagna, pagina,
+            utm_source, utm_medium, utm_campaign,
+            secondi_compilazione, origin, ip,
+            dati_specifici, stato
+          ) values (
+            ${r.cliente_id}, ${r.sito_id}, ${r.modulo_id}, ${r.versione_id}, ${r.chiave_id},
+            ${p.email ?? null}, ${p.nome ?? null}, ${p.cognome ?? null}, ${p.telefono ?? null},
+            ${p.consenso_privacy}, ${p.consenso_marketing ?? null}, ${p.consenso_versione},
+            ${maggiore_14}, ${email_genitore},
+            ${p.campagna ?? null}, ${p.pagina ?? null},
+            ${p.utm_source ?? null}, ${p.utm_medium ?? null}, ${p.utm_campaign ?? null},
+            ${p.secondi ?? null}, ${origin || null}, ${ipClient},
+            ${sql.json(datiSpecifici as never)}, ${stato}
+          )
+          returning id
+        `;
+        await tx`
+          insert into crm.consensi_minori (invio_id, token, email_genitore)
+          values (${inv!.id}, ${crypto.randomUUID()}, ${email_genitore!})
+        `;
+      });
+    } else {
+      await sql`
+        insert into crm.invii (
+          cliente_id, sito_id, modulo_id, versione_id, chiave_id,
+          email, nome, cognome, telefono,
+          consenso_privacy, consenso_marketing, consenso_versione,
+          maggiore_14, email_genitore,
+          campagna, pagina,
+          utm_source, utm_medium, utm_campaign,
+          secondi_compilazione, origin, ip,
+          dati_specifici, stato
+        ) values (
+          ${r.cliente_id}, ${r.sito_id}, ${r.modulo_id}, ${r.versione_id}, ${r.chiave_id},
+          ${p.email ?? null}, ${p.nome ?? null}, ${p.cognome ?? null}, ${p.telefono ?? null},
+          ${p.consenso_privacy}, ${p.consenso_marketing ?? null}, ${p.consenso_versione},
+          ${maggiore_14}, ${email_genitore},
+          ${p.campagna ?? null}, ${p.pagina ?? null},
+          ${p.utm_source ?? null}, ${p.utm_medium ?? null}, ${p.utm_campaign ?? null},
+          ${p.secondi ?? null}, ${origin || null}, ${ipClient},
+          ${sql.json(datiSpecifici as never)}, ${stato}
+        )
+      `;
+    }
 
     return c.json<Risposta>(
       {
@@ -263,6 +305,174 @@ app.post("/v1/submit", async (c) => {
       500,
       corsHeaders(origin),
     );
+  } finally {
+    try {
+      await sql.end({ timeout: 5 });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Flusso consenso genitore (minori < 14)
+// ---------------------------------------------------------------------------
+// Il link che il genitore riceve per email contiene il token UUID: e' la
+// credenziale, non c'e' bisogno di autenticazione. Il token e' monouso: una
+// volta risposto l'esito e' definitivo (CONTESTO sez. 2 punto 6).
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type RispostaConsensoMetadata =
+  | {
+      ok: true;
+      email_genitore: string;
+      scadenza_il: string;
+      esito: "in_attesa" | "accettato" | "rifiutato" | "scaduto";
+      scaduto: boolean;
+    }
+  | { ok: false; error: string };
+
+app.get("/v1/consenso/:token", async (c) => {
+  const token = c.req.param("token").toLowerCase();
+  if (!UUID_RE.test(token)) {
+    return c.json<RispostaConsensoMetadata>(
+      { ok: false, error: "token non valido" },
+      400,
+    );
+  }
+
+  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
+  try {
+    const righe = await sql<
+      {
+        email_genitore: string;
+        scadenza_il: Date;
+        esito: "in_attesa" | "accettato" | "rifiutato" | "scaduto";
+      }[]
+    >`
+      select email_genitore, scadenza_il, esito
+      from crm.consensi_minori
+      where token = ${token} and eliminato_il is null
+      limit 1
+    `;
+    const r = righe[0];
+    if (!r) {
+      return c.json<RispostaConsensoMetadata>(
+        { ok: false, error: "token non trovato" },
+        404,
+      );
+    }
+    const scaduto =
+      r.esito === "scaduto" || r.scadenza_il.getTime() < Date.now();
+    return c.json<RispostaConsensoMetadata>({
+      ok: true,
+      email_genitore: r.email_genitore,
+      scadenza_il: r.scadenza_il.toISOString(),
+      esito: r.esito,
+      scaduto,
+    });
+  } catch (err) {
+    console.error("get consenso error", err);
+    return c.json<RispostaConsensoMetadata>(
+      { ok: false, error: "errore interno" },
+      500,
+    );
+  } finally {
+    try {
+      await sql.end({ timeout: 5 });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+app.post("/v1/consenso/:token", async (c) => {
+  const token = c.req.param("token").toLowerCase();
+  if (!UUID_RE.test(token)) {
+    return c.json<Risposta>({ ok: false, error: "token non valido" }, 400);
+  }
+
+  const raw = await c.req.text();
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return c.json<Risposta>({ ok: false, error: "payload non JSON" }, 400);
+  }
+  const scelta = (body as { scelta?: unknown }).scelta;
+  if (scelta !== "conferma" && scelta !== "rifiuta") {
+    return c.json<Risposta>(
+      { ok: false, error: "scelta deve essere 'conferma' o 'rifiuta'" },
+      400,
+    );
+  }
+  const nuovoEsito = scelta === "conferma" ? "accettato" : "rifiutato";
+
+  const ipClient =
+    c.req.header("CF-Connecting-IP") ||
+    c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    null;
+
+  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
+  try {
+    // UPDATE condizionale: parte solo se la riga e' ancora in_attesa e non
+    // scaduta. Idempotenza "al contrario": un secondo clic non ha effetto.
+    const righe = await sql<{ esito: string }[]>`
+      update crm.consensi_minori
+      set esito = ${nuovoEsito},
+          risposto_il = now(),
+          ip_risposta = ${ipClient}
+      where token = ${token}
+        and eliminato_il is null
+        and esito = 'in_attesa'
+        and scadenza_il > now()
+      returning esito
+    `;
+    if (righe.length === 0) {
+      // Diagnostica: perche' non abbiamo aggiornato nulla?
+      const esistente = await sql<
+        {
+          esito: string;
+          scaduto: boolean;
+        }[]
+      >`
+        select esito, (scadenza_il <= now()) as scaduto
+        from crm.consensi_minori
+        where token = ${token} and eliminato_il is null
+        limit 1
+      `;
+      if (esistente.length === 0) {
+        return c.json<Risposta>(
+          { ok: false, error: "token non trovato" },
+          404,
+        );
+      }
+      const e = esistente[0]!;
+      if (e.scaduto && e.esito === "in_attesa") {
+        return c.json<Risposta>(
+          { ok: false, error: "link scaduto" },
+          410,
+        );
+      }
+      return c.json<Risposta>(
+        { ok: false, error: "scelta gia' registrata" },
+        409,
+      );
+    }
+
+    return c.json<Risposta>({
+      ok: true,
+      titolo: scelta === "conferma" ? "Grazie!" : "Richiesta annullata",
+      messaggio:
+        scelta === "conferma"
+          ? "Hai autorizzato il contatto. Riceverai aggiornamenti all'email del minore."
+          : "Abbiamo registrato il rifiuto. I dati verranno cancellati entro 30 giorni.",
+    });
+  } catch (err) {
+    console.error("post consenso error", err);
+    return c.json<Risposta>({ ok: false, error: "errore interno" }, 500);
   } finally {
     try {
       await sql.end({ timeout: 5 });
