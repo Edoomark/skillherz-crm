@@ -45,7 +45,10 @@ Poi crea `apps/api/.dev.vars` (gia' in `.gitignore`):
 
 ```
 DATABASE_URL="postgresql://crm_api:crm_api_locale@127.0.0.1:54532/postgres"
+SUPABASE_JWT_SECRET="super-secret-jwt-token-with-at-least-32-characters-long"
 ```
+
+Il `SUPABASE_JWT_SECRET` serve all'endpoint `GET /v1/me` per validare il JWT emesso da Supabase Auth. Il valore sopra e' il default del CLI Supabase in dev (lo stesso per tutti i progetti locali). In produzione: `wrangler secret put SUPABASE_JWT_SECRET` con il valore della Dashboard Supabase → Settings → API → JWT Secret.
 
 ## Seed di dati di prova
 
@@ -103,6 +106,33 @@ docker exec supabase_db_skillherz-crm \
   -c "select stato, email, nome, prova, dati_specifici from crm.invii;"
 ```
 
+## Avvio della console (Fase 6)
+
+```
+cd apps/console
+cp .env.example .env.local
+cd ../..
+pnpm dev:console              # Vite su http://localhost:5173
+```
+
+La console richiede login Supabase Auth. Per creare un utente di test in locale:
+
+```
+# 1. Studio locale → http://127.0.0.1:54533/project/default/auth/users
+#    "Add user" → email + password
+#
+# 2. Prendi il user_id dalla stessa pagina (colonna UID)
+#
+# 3. Aggiungilo a crm.membri:
+docker exec supabase_db_skillherz-crm psql -U postgres -d postgres -c "
+insert into crm.membri (user_id, email, nome, ruoli)
+values ('<UID>', 'tu@example.com', 'Nome Test', ARRAY['sviluppo'])
+on conflict (user_id) do nothing;
+"
+```
+
+Senza riga in `crm.membri`, il login va a buon fine ma la console mostra "accesso negato" (comportamento voluto, D3). Logout e nuovo tentativo dopo aver aggiunto il membro.
+
 ## Spegnere tutto
 
 ```
@@ -127,6 +157,10 @@ pnpm seed:dev             # rimette su cliente/sito/moduli/chiavi di test
 | `pnpm --filter @skillherz-crm/schemi test` | Solo test schemi (unit, no DB). |
 | `pnpm --filter @skillherz-crm/sdk test` | Solo test SDK (fetch mockato). |
 | `pnpm --filter @skillherz-crm/api test` | Solo test API (richiede DB e seed). |
+| `pnpm migrate:status` | Stato migrazioni CRM (vedi scripts/migrate.ts). |
+| `pnpm migrate:up` | Applica le migrazioni pending al DB locale (prod via `DATABASE_URL=...`). |
+| `pnpm scadenza:consensi` | Equivalente locale del cron Fase 5 (segna scaduto + nullify PII). |
+| `pnpm dev:console` | Avvia la console su http://localhost:5173 (proxy a 8787 per /v1). |
 
 ## Problemi comuni
 

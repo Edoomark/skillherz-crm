@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev:api": "pnpm --filter @skillherz-crm/api dev",
+    "dev:console": "pnpm --filter @skillherz-crm/console dev",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",

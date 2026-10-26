@@ -5,11 +5,13 @@
 //   POST /v1/submit                — riceve il form di una landing
 //   GET  /v1/consenso/:token       — metadati del consenso del genitore
 //   POST /v1/consenso/:token       — scelta del genitore ({scelta: 'conferma'|'rifiuta'})
+//   GET  /v1/me                    — identita' + ruoli del membro console (JWT Supabase)
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
-// `/v1/consenso/:token` sono pubblici: il token UUID monouso e' la credenziale
-// (vive nel link inviato per email al genitore).
+// `/v1/consenso/:token` sono pubblici: il token UUID monouso e' la credenziale.
+// `/v1/me` richiede `Authorization: Bearer <jwt-supabase>` e verifica che
+// esista una riga attiva in `crm.membri` per quell'utente.
 //
 // Risposta: lo stesso formato del vecchio Apps Script,
 //   { ok: true, titolo, messaggio }  oppure  { ok: false, error }
@@ -17,6 +19,7 @@
 // del vecchio per mostrare qualcosa all'utente: il nuovo e' fire-and-forget.
 
 import { Hono } from "hono";
+import { verify } from "hono/jwt";
 import postgres from "postgres";
 import {
   SchemaPayloadInvio,
@@ -26,6 +29,8 @@ import {
 type Env = {
   Bindings: {
     DATABASE_URL: string;
+    /** JWT secret del progetto Supabase. In locale: default del CLI. */
+    SUPABASE_JWT_SECRET: string;
   };
 };
 
@@ -516,6 +521,122 @@ app.post("/v1/consenso/:token", async (c) => {
       { ok: false, error: "errore interno" },
       500,
       corsHeaders(origin),
+    );
+  } finally {
+    try {
+      await sql.end({ timeout: 5 });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Console: identita' del membro
+// ---------------------------------------------------------------------------
+// `GET /v1/me` risolve il JWT Supabase e cerca la riga in `crm.membri`.
+// La console lo usa come gate: se risponde 200, l'utente puo' entrare;
+// 401/403 → "accesso negato".
+//
+// Perche' qui e non su Supabase direttamente: lo schema `crm` NON e' esposto
+// alle API automatiche di Supabase (CONTESTO sez. 2 regola 4). Quindi la
+// console non puo' fare `supabase.from('membri').select()`.
+
+const corsHeadersConsole = (origin: string) => ({
+  "Access-Control-Allow-Origin": origin || "*",
+  "Access-Control-Allow-Credentials": "true",
+  "Vary": "Origin",
+});
+
+app.options("/v1/me", (c) => {
+  const origin = c.req.header("Origin") || "*";
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
+app.get("/v1/me", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const auth = c.req.header("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) {
+    return c.json(
+      { ok: false, error: "token mancante" },
+      401,
+      corsHeadersConsole(origin),
+    );
+  }
+  const jwt = auth.slice("Bearer ".length);
+
+  let payload: { sub?: string; email?: string };
+  try {
+    payload = (await verify(jwt, c.env.SUPABASE_JWT_SECRET, "HS256")) as {
+      sub?: string;
+      email?: string;
+    };
+  } catch {
+    return c.json(
+      { ok: false, error: "token non valido" },
+      401,
+      corsHeadersConsole(origin),
+    );
+  }
+  if (!payload.sub) {
+    return c.json(
+      { ok: false, error: "token senza sub" },
+      401,
+      corsHeadersConsole(origin),
+    );
+  }
+
+  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
+  try {
+    const righe = await sql<
+      {
+        id: string;
+        email: string;
+        nome: string | null;
+        ruoli: string[];
+      }[]
+    >`
+      select id, email, nome, ruoli
+      from crm.membri
+      where user_id = ${payload.sub}
+        and stato = 'attivo'
+        and eliminato_il is null
+      limit 1
+    `;
+    const m = righe[0];
+    if (!m) {
+      return c.json(
+        { ok: false, error: "utente non autorizzato" },
+        403,
+        corsHeadersConsole(origin),
+      );
+    }
+    return c.json(
+      {
+        ok: true,
+        id: m.id,
+        email: m.email,
+        nome: m.nome,
+        ruoli: m.ruoli,
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("me error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
     );
   } finally {
     try {
