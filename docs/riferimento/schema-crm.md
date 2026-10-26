@@ -6,18 +6,31 @@ Migrazioni che compongono lo schema attuale:
 - `20261026153000_fondamenta_crm.sql` — schema, ruolo, audit
 - `20261026160000_tabelle_dominio.sql` — 6 tabelle, vincoli, trigger
 - `20261026170000_consensi_minori.sql` — tabella + 3 trigger per minori < 14
+- `20261026180000_membri.sql` — gating console (user_id ↔ email ↔ ruoli)
+- `20261026190000_eventi.sql` — audit append-only (trigger immutabilita')
+- `20261026200000_policy_versioni.sql` — policy privacy versionate (D5)
+- `20261026210000_eventi_policy.sql` — estende crm.eventi.entita_tipo per 'policy'
+- `20261026220000_membri_user_id_nullable.sql` — onboarding membri via email
+- `20261026230000_kit_inviati.sql` — audit invii kit integrazione (stub mail)
+
+Applicazione: `pnpm migrate:up` (vedi `scripts/migrate.ts`, D1).
 
 ## Panoramica
 
 ```
 crm (schema)
-├── clienti           chi commissiona
-├── siti              il progetto landing
-├── moduli            un modulo di raccolta per sito
-├── moduli_versioni   definizione immutabile dei campi
-├── chiavi            chiave pubblica sola scrittura
-├── invii             il dato ricevuto
-└── consensi_minori   richieste di consenso ai genitori (token UUID monouso)
+├── clienti            chi commissiona
+├── siti               il progetto landing
+├── moduli             un modulo di raccolta per sito
+├── moduli_versioni    definizione immutabile dei campi
+├── chiavi             chiave pubblica sola scrittura
+├── invii              il dato ricevuto
+├── consensi_minori    richieste di consenso ai genitori (token UUID monouso)
+├── membri             operatori autorizzati alla console
+├── eventi             audit append-only (chi ha fatto cosa quando)
+├── policy_versioni    testi di informativa versionati (D5)
+├── kit_inviati        tracciamento invii del kit integrazione
+└── schema_migrations  storico migrazioni gestite da scripts/migrate.ts (D1)
 ```
 
 Isolato da `public` (gestionale). Nessuna FK verso altri schemi.
@@ -148,6 +161,66 @@ Vincoli:
 - `uniq_consensi_minori_in_attesa` (partial): un solo `in_attesa` per invio
 
 Indici: `(invio_id)`, `(scadenza_il) where in_attesa`, `(email_genitore)`.
+
+### `crm.membri`
+Operatori autorizzati alla console (D3, Supabase Auth condiviso).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | id interno |
+| `user_id` | uuid unique nullable | id Supabase Auth. NULL fino al primo login (onboarding via email) |
+| `email` | text unique | lowercase |
+| `nome` | text | opzionale |
+| `ruoli` | text[] CHECK | sottoinsieme di `{sviluppo,marketing,approvatore}` |
+| `stato` | text CHECK | `attivo` \| `sospeso` \| `rimosso` |
+| audit standard + `eliminato_il` | | |
+
+Nessuna FK verso `auth.users` (scelta: integrita' lato app, allineato con CONTESTO sez. 2 regola 1 che evita cross-schema).
+
+### `crm.eventi`
+Audit append-only. Immutabile (trigger blocca UPDATE/DELETE).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `membro_id` | uuid | nessuna FK: sopravvive al delete del membro |
+| `entita_tipo` | text CHECK | `invio`\|`modulo`\|`versione`\|`chiave`\|`membro`\|`cliente`\|`sito`\|`policy`\|`kit` |
+| `entita_id` | uuid | non FK: entita cancellate conservano l'audit |
+| `azione` | text | es. `cambio_stato`, `pubblicato`, `revocata` |
+| `dati` | jsonb | metadata non-sensibili (es. stato vecchio/nuovo) |
+| `creato_il` | timestamptz | |
+
+### `crm.policy_versioni`
+Policy privacy versionate (D5, cookie restano su Iubenda).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `nome` | text CHECK | `privacy` \| `termini` |
+| `numero` | int | unique con nome |
+| `testo` | text | markdown |
+| `note_modifiche` | text | opzionale |
+| `pubblicata_il` | timestamptz | NULL = bozza; una volta pubblicata, immutabile |
+
+Endpoint pubblico `GET /v1/policy/:nome` ritorna la piu' recente pubblicata.
+
+### `crm.kit_inviati`
+Audit degli invii del kit integrazione (snippet + chiave test).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `modulo_id` | uuid FK → `crm.moduli` | restrict |
+| `versione_id` | uuid FK → `crm.moduli_versioni` | set null (se la versione cambia storicamente) |
+| `chiave_id` | uuid FK → `crm.chiavi` | set null |
+| `email_destinatario`, `nome_destinatario` | text | |
+| `oggetto`, `corpo` | text | corpo del mail completo (il kit non e' un segreto) |
+| `esito` | text CHECK | `simulato` \| `inviato` \| `errore` |
+| `provider_message_id` | text | per Resend quando sara' collegato (Fase 5 prod) |
+| `errore` | text | se esito='errore' |
+
+### `crm.schema_migrations`
+Storico migrazioni gestite da `scripts/migrate.ts` (D1). Separata da `supabase_migrations.schema_migrations` del gestionale per evitare collisioni.
 
 ## Trigger (12)
 
