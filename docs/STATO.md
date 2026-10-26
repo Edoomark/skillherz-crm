@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `4b1b4ef feat(api): flusso consenso minori (POST /v1/submit + /v1/consenso/:token)`
-**Ultimo commit tecnico:** `4b1b4ef feat(api): flusso consenso minori (POST /v1/submit + /v1/consenso/:token)`
+**Ultimo commit:** `caeb309 feat(api,scripts): CORS su /v1/consenso + script scadenza-consensi locale`
+**Ultimo commit tecnico:** `caeb309 feat(api,scripts): CORS su /v1/consenso + script scadenza-consensi locale`
 **Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
@@ -38,7 +38,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Fase 5 locale: resta da fare l'integrazione mail (Resend) e il cron di scadenza. Entrambi dipendono da deploy / configurazione produzione (D1, D7, D8): bloccati finche' non si chiudono le domande.
+- Fase 5 locale: resta solo l'integrazione mail Resend (richiede chiave + dominio verificato, Fase 5 prod). Lo script di scadenza esiste gia' in locale (`pnpm scadenza:consensi`), va cablato a Workers Cron Trigger quando ci sara' deploy.
 - Residuo in DB locale: modulo scollegato `studenti_smoke` lasciato da uno smoke test (non interferisce con seed/test; sparisce al prossimo `pnpm db:reset`)
 
 ## Blocchi attivi
