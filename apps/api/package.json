@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "echo 'Deploy disabilitato finche le decisioni aperte CONTESTO-CRM.md sez. 9 non sono chiuse.' && exit 1",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "hono": "^4.6.0",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261019.1",
     "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
     "wrangler": "^4.0.0"
   }
 }
