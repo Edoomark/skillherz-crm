@@ -1,0 +1,189 @@
+# Schema `crm` — tabelle, trigger, policy
+
+Documentazione del DB tecnico. Per il *perche'* delle scelte: `../DECISIONI.md`.
+
+Migrazioni che compongono lo schema attuale:
+- `20261026153000_fondamenta_crm.sql` — schema, ruolo, audit
+- `20261026160000_tabelle_dominio.sql` — 6 tabelle, vincoli, trigger
+
+## Panoramica
+
+```
+crm (schema)
+├── clienti           chi commissiona
+├── siti              il progetto landing
+├── moduli            un modulo di raccolta per sito
+├── moduli_versioni   definizione immutabile dei campi
+├── chiavi            chiave pubblica sola scrittura
+└── invii             il dato ricevuto
+```
+
+Isolato da `public` (gestionale). Nessuna FK verso altri schemi.
+
+## Tabelle (campi essenziali)
+
+### `crm.clienti`
+Chi commissiona i siti. Prima fase: solo Edoomark.
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `nome` | text not null | es. "Edoomark" |
+| `ruolo_privacy` | text CHECK | `titolare` o `responsabile` |
+| `riferimento_accordo` | text | URL contratto |
+| `note` | text | |
+| audit standard + `eliminato_il` | | |
+
+### `crm.siti`
+Un sito = un dominio che ospita form.
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `cliente_id` | uuid FK → `crm.clienti` | |
+| `nome` | text not null | |
+| `stato` | text CHECK | `bozza` \| `in_sviluppo` \| `test_ricevuto` \| `live` \| `archiviato` |
+| `dominio_test`, `dominio_live` | text | |
+| `hosting`, `repository`, `gtm_id`, `link_policy` | text | |
+| `conservazione_giorni`, `sla_risposta_ore` | int | |
+| audit standard + `eliminato_il` | | |
+
+### `crm.moduli`
+Un modulo = una landing.
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `sito_id` | uuid FK → `crm.siti` | |
+| `nome` | text not null | es. `orientamento` — unique con `sito_id` |
+| `stato` | text CHECK | `bozza` \| `pubblicato` \| `archiviato` |
+| `versione_attiva_id` | uuid FK → `crm.moduli_versioni` | aggiunta via ALTER TABLE (FK circolare) |
+| audit standard + `eliminato_il` | | |
+
+### `crm.moduli_versioni`
+Definizione immutabile (CONTESTO sez. 2 punto 8).
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `modulo_id` | uuid FK → `crm.moduli` | |
+| `numero` | int | unique con `modulo_id` |
+| `campi` | jsonb | `[{nome, tipo, obbligatorio}]` |
+| `consenso_privacy_testo` | text | |
+| `consenso_privacy_versione` | text | identificatore versione del testo |
+| `consenso_marketing_testo`, `consenso_marketing_versione` | text | |
+| `richiede_maggiore_14` | bool default false | true solo per `studenti` |
+| `pubblicata_il` | timestamptz | |
+| `creato_il`, `creato_da` | | NIENTE `aggiornato_*` (immutabile) |
+
+Trigger `vieta_modifica_versioni`: UPDATE/DELETE respinti.
+
+### `crm.chiavi`
+Chiave pubblica sola scrittura per modulo + ambiente.
+
+| campo | tipo | note |
+|---|---|---|
+| `id` | uuid PK | |
+| `modulo_id` | uuid FK → `crm.moduli` | |
+| `ambiente` | text CHECK | `test` \| `live` |
+| `valore` | text unique | regex `^pub_(live\|test)_[A-Za-z0-9]{32}$` |
+| `domini_ammessi` | text[] | lista Origin ammessi (vuoto = tutti) |
+| `stato` | text CHECK | `attiva` \| `revocata` |
+| `revocata_il`, `motivo_revoca` | | |
+| audit standard | | |
+
+Vincolo: prefisso valore coerente con `ambiente`.
+
+### `crm.invii`
+Il dato ricevuto. Una sola tabella per tutti i moduli.
+
+Colonne tipizzate:
+- `id, cliente_id, sito_id, modulo_id, versione_id, chiave_id` (FK)
+- `prova bool` (derivato da `chiavi.ambiente='test'` via trigger)
+- `email, nome, cognome, telefono` (filtri console)
+- `consenso_privacy bool not null`, `consenso_marketing bool`, `consenso_versione text not null`
+- `maggiore_14 bool`, `email_genitore text` (solo studenti)
+- `campagna, pagina, utm_source, utm_medium, utm_campaign` (tracking)
+- `secondi_compilazione int, origin text, ip inet` (antispam/forense)
+- `dati_specifici jsonb` (tutto il resto)
+- `stato text CHECK` → `nuovo` \| `contattato` \| `archiviato` \| `spam` \| `in_attesa_consenso` \| `consenso_rifiutato`
+- `note text` (operatori)
+- audit standard
+
+Vincoli:
+- `chk_invii_consenso_privacy`: `consenso_privacy = true`
+- `chk_invii_minore_ha_email_genitore`: minore (`maggiore_14=false`) richiede email genitore
+- Trigger `coerenza_stato_minori`: minore puo' essere solo `in_attesa_consenso` o `consenso_rifiutato`
+- Trigger `set_prova_da_chiave`: `prova` derivato dalla chiave
+
+Indici:
+- `(sito_id, creato_il desc)` — listing per sito
+- `(modulo_id, creato_il desc)` — filtro per modulo
+- `(stato)`, `(chiave_id)` — filtri console
+- `(email)` where email is not null
+- `(ip, creato_il desc)` — antispam
+- GIN su `dati_specifici` — ricerca dentro il JSON
+
+## Trigger (9)
+
+| Trigger | Tabella | Cosa fa |
+|---|---|---|
+| `trg_clienti_audit` | clienti | set audit on insert/update |
+| `trg_siti_audit` | siti | id. |
+| `trg_moduli_audit` | moduli | id. |
+| `trg_moduli_versioni_audit` | moduli_versioni | insert-only (immutabile) |
+| `trg_moduli_versioni_immutabile` | moduli_versioni | blocca UPDATE/DELETE |
+| `trg_chiavi_audit` | chiavi | set audit on insert/update |
+| `trg_invii_audit` | invii | id. |
+| `trg_invii_coerenza_minori` | invii | minore puo' essere solo in_attesa_consenso o consenso_rifiutato |
+| `trg_invii_prova_da_chiave` | invii | `prova` = (chiave.ambiente = 'test') |
+
+Funzioni helper:
+- `crm.set_audit_fields()` — audit insert+update
+- `crm.set_audit_creato()` — audit insert-only
+- `crm.vieta_modifica_versioni()` — raise exception
+- `crm.coerenza_stato_minori()` — raise se minore con stato sbagliato
+- `crm.set_prova_da_chiave()` — lookup chiave, imposta prova
+
+## Ruoli e GRANT
+
+Ruolo `crm_api`:
+- `LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`
+- `USAGE` su schema `crm`
+- `SELECT, INSERT, UPDATE, DELETE` sulle tabelle future (via `ALTER DEFAULT PRIVILEGES`)
+- `GRANT` esplicito: `INSERT, SELECT, UPDATE` su `crm.invii`; `SELECT` sulle altre
+- `REVOKE ALL` su `public` e `auth` (bretelle difensive)
+
+In locale: password `crm_api_locale`.
+In produzione: impostata da Dashboard Supabase, iniettata nel Worker via `wrangler secret put DATABASE_URL`.
+
+## Query utili
+
+```sql
+-- Elenco invii recenti di un sito
+select stato, email, campagna, creato_il
+from crm.invii
+where sito_id = $1 and eliminato_il is null
+order by creato_il desc
+limit 100;
+
+-- Statistiche per campagna in un intervallo
+select campagna, stato, count(*)
+from crm.invii
+where creato_il >= $1 and creato_il < $2
+group by 1, 2;
+
+-- Verifica integrita' schema
+select tgname, tgrelid::regclass
+from pg_trigger
+where not tgisinternal
+  and tgrelid::regclass::text like 'crm.%';
+```
+
+## Policy di modifica dello schema
+
+- Mai `ALTER TABLE crm.*` manualmente dal pannello Supabase.
+- Solo nuove migrazioni in `supabase/migrations/<timestamp>_<descrizione>.sql`.
+- Naming migrazione: timestamp `YYYYMMDDHHmmss_descrizione.sql`.
+- Intestazione standard (vedi migrazioni esistenti): blocco commenti con contesto, elenco tabelle/funzioni create, nota se idempotente.
+- Prima di applicare in produzione: smoke test in locale con `supabase db reset`.
