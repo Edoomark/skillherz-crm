@@ -4,8 +4,10 @@ import {
   apiGet,
   apiPatch,
   type ConsensoMinore,
+  type EventoInvio,
   type InvioDettaglio,
   type RispostaDettaglioInvio,
+  type RispostaEventi,
   type StatoInvio,
 } from "../api";
 
@@ -31,6 +33,12 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
       apiGet<RispostaDettaglioInvio>("/v1/invii/" + invioId),
   });
 
+  const qEventi = useQuery({
+    queryKey: ["invio-eventi", invioId],
+    queryFn: async () =>
+      apiGet<RispostaEventi>("/v1/invii/" + invioId + "/eventi"),
+  });
+
   const [stato, setStato] = useState<StatoInvio | "">("");
   const [note, setNote] = useState("");
 
@@ -47,6 +55,7 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["invii"] });
       void qc.invalidateQueries({ queryKey: ["invio", invioId] });
+      void qc.invalidateQueries({ queryKey: ["invio-eventi", invioId] });
     },
   });
 
@@ -88,6 +97,9 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
       )}
       <SezioneConsensi riga={r} consenso={consenso} />
       <SezioneTracking riga={r} />
+      {qEventi.data && qEventi.data.eventi.length > 0 && (
+        <SezioneTimeline eventi={qEventi.data.eventi} />
+      )}
 
       <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
         <h3 className="font-medium">Aggiornamento</h3>
@@ -338,6 +350,50 @@ function SezioneTracking({ riga }: { riga: InvioDettaglio }): JSX.Element {
       </dl>
     </div>
   );
+}
+
+function SezioneTimeline({
+  eventi,
+}: {
+  eventi: EventoInvio[];
+}): JSX.Element {
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h3 className="font-medium">Cronologia</h3>
+      <ol className="mt-3 space-y-3">
+        {eventi.map((e) => (
+          <li key={e.id} className="flex gap-3 text-sm">
+            <div className="flex-shrink-0 w-32 text-xs text-slate-500">
+              {new Date(e.creato_il).toLocaleString("it-IT")}
+            </div>
+            <div className="flex-1">
+              <div className="font-medium text-slate-900">
+                {descriviAzione(e.azione, e.dati)}
+              </div>
+              <div className="text-xs text-slate-500">
+                {e.membro_nome || e.membro_email || "sistema"}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function descriviAzione(
+  azione: string,
+  dati: Record<string, unknown>,
+): string {
+  if (azione === "cambio_stato") {
+    return `Stato ${dati.stato_vecchio} → ${dati.stato_nuovo}`;
+  }
+  if (azione === "nota_aggiornata") {
+    const nota = String(dati.note ?? "");
+    if (nota === "") return "Nota rimossa";
+    return "Nota: " + (nota.length > 80 ? nota.slice(0, 80) + "..." : nota);
+  }
+  return azione;
 }
 
 function Campo({

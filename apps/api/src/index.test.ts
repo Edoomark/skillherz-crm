@@ -488,16 +488,18 @@ async function creaMembro(opts: {
   email: string;
   nome?: string;
   ruoli?: string[];
-}): Promise<{ user_id: string; token: string }> {
+}): Promise<{ user_id: string; token: string; email: string }> {
   // user_id arbitrario (crm.membri non ha FK verso auth.users: solo unique).
   // In test non simuliamo auth.users: ci basta che il JWT abbia `sub` = user_id.
+  // Email univoca per evitare collisioni fra test paralleli / run multiple.
   const user_id = crypto.randomUUID();
+  const email = opts.email.replace("@", "-" + runId() + "@");
   await sql`
     insert into crm.membri (user_id, email, nome, ruoli)
-    values (${user_id}, ${opts.email}, ${opts.nome ?? null}, ${opts.ruoli ?? ["sviluppo"]})
+    values (${user_id}, ${email}, ${opts.nome ?? null}, ${opts.ruoli ?? ["sviluppo"]})
   `;
   const token = await jwtPer(user_id);
-  return { user_id, token };
+  return { user_id, token, email };
 }
 
 async function cleanupMembro(user_id: string): Promise<void> {
@@ -525,7 +527,7 @@ describe("GET /v1/me (console)", () => {
         ruoli: string[];
       };
       expect(j.ok).toBe(true);
-      expect(j.email).toBe("me-ok@example.com");
+      expect(j.email).toBe(m.email);
       expect(j.ruoli).toEqual(["sviluppo", "approvatore"]);
     } finally {
       await cleanupMembro(m.user_id);
@@ -1053,5 +1055,167 @@ describe("PATCH /v1/invii/:id (console)", () => {
       env,
     );
     expect(r.status).toBe(403);
+  });
+});
+
+describe("audit crm.eventi + GET /v1/invii/:id/eventi", () => {
+  async function creaInvio(campagna: string): Promise<string> {
+    await submit({
+      consenso_privacy: "si",
+      consenso_versione: VERSIONE_TEST,
+      email: "audit@example.com",
+      campagna,
+      secondi: 15,
+    });
+    const [row] = await sql<{ id: string }[]>`
+      select id from crm.invii where campagna = ${campagna} limit 1
+    `;
+    return row!.id;
+  }
+  async function patch(
+    id: string,
+    body: unknown,
+    token: string,
+  ): Promise<Response> {
+    return app.request(
+      "/v1/invii/" + id,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify(body),
+      },
+      env,
+    );
+  }
+
+  it("PATCH stato → riga crm.eventi 'cambio_stato' con vecchio+nuovo", async () => {
+    const m = await creaMembro({ email: "ev1@example.com", nome: "Ev One" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(invioId, { stato: "contattato" }, m.token);
+      const righe = await sql<
+        { azione: string; dati: Record<string, unknown>; membro_id: string }[]
+      >`
+        select azione, dati, membro_id from crm.eventi
+        where entita_tipo='invio' and entita_id=${invioId}
+      `;
+      expect(righe).toHaveLength(1);
+      expect(righe[0]!.azione).toBe("cambio_stato");
+      expect(righe[0]!.dati).toEqual({
+        stato_vecchio: "nuovo",
+        stato_nuovo: "contattato",
+      });
+      expect(righe[0]!.membro_id).toBeTruthy();
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("PATCH stato=stesso valore → nessun evento", async () => {
+    const m = await creaMembro({ email: "ev2@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(invioId, { stato: "nuovo" }, m.token);
+      const righe = await sql`
+        select 1 from crm.eventi where entita_id = ${invioId}
+      `;
+      expect(righe).toHaveLength(0);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("PATCH note → evento 'nota_aggiornata'", async () => {
+    const m = await creaMembro({ email: "ev3@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(invioId, { note: "prima chiamata" }, m.token);
+      const [row] = await sql<
+        { azione: string; dati: Record<string, unknown> }[]
+      >`
+        select azione, dati from crm.eventi where entita_id = ${invioId}
+      `;
+      expect(row!.azione).toBe("nota_aggiornata");
+      expect(row!.dati).toEqual({ note: "prima chiamata" });
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("PATCH stato+note contemporanei → due eventi", async () => {
+    const m = await creaMembro({ email: "ev4@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(
+        invioId,
+        { stato: "contattato", note: "chiamato" },
+        m.token,
+      );
+      const righe = await sql<{ azione: string }[]>`
+        select azione from crm.eventi where entita_id = ${invioId} order by creato_il
+      `;
+      expect(righe.map((r) => r.azione).sort()).toEqual([
+        "cambio_stato",
+        "nota_aggiornata",
+      ]);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/invii/:id/eventi ritorna timeline con nome membro", async () => {
+    const m = await creaMembro({
+      email: "ev5@example.com",
+      nome: "Timeline User",
+    });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(invioId, { stato: "contattato" }, m.token);
+      const r = await app.request(
+        "/v1/invii/" + invioId + "/eventi",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        eventi: Array<{
+          azione: string;
+          membro_nome: string | null;
+          membro_email: string;
+          dati: Record<string, unknown>;
+        }>;
+      };
+      expect(j.eventi).toHaveLength(1);
+      expect(j.eventi[0]!.azione).toBe("cambio_stato");
+      expect(j.eventi[0]!.membro_nome).toBe("Timeline User");
+      expect(j.eventi[0]!.membro_email).toBe(m.email);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("UPDATE/DELETE su crm.eventi fallisce (trigger di immutabilita')", async () => {
+    const m = await creaMembro({ email: "ev6@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      await patch(invioId, { stato: "contattato" }, m.token);
+      await expect(
+        sql`update crm.eventi set azione='x' where entita_id = ${invioId}`,
+      ).rejects.toThrow(/append-only/);
+      await expect(
+        sql`delete from crm.eventi where entita_id = ${invioId}`,
+      ).rejects.toThrow(/append-only/);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
   });
 });

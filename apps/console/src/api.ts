@@ -135,3 +135,17 @@ export type RispostaDettaglioInvio = {
   invio: InvioDettaglio;
   consenso: ConsensoMinore | null;
 };
+
+export type EventoInvio = {
+  id: string;
+  creato_il: string;
+  azione: string;
+  dati: Record<string, unknown>;
+  membro_nome: string | null;
+  membro_email: string | null;
+};
+
+export type RispostaEventi = {
+  ok: true;
+  eventi: EventoInvio[];
+};

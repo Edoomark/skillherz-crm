@@ -8,6 +8,7 @@
 //   GET   /v1/me                   — identita' + ruoli del membro console (JWT Supabase)
 //   GET   /v1/invii                — lista contatti per la console (filtrabile, paginata)
 //   GET   /v1/invii/:id            — scheda dettaglio con dati_specifici + consenso minore
+//   GET   /v1/invii/:id/eventi     — timeline audit di un invio
 //   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
@@ -1065,6 +1066,75 @@ app.get("/v1/invii/:id", async (c) => {
   }
 });
 
+app.get("/v1/invii/:id/eventi", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        id,
+      )
+    ) {
+      return c.json(
+        { ok: false, error: "id non valido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const righe = await sql<
+      {
+        id: string;
+        creato_il: Date;
+        azione: string;
+        dati: Record<string, unknown>;
+        membro_nome: string | null;
+        membro_email: string | null;
+      }[]
+    >`
+      select e.id, e.creato_il, e.azione, e.dati,
+             m.nome as membro_nome, m.email as membro_email
+      from crm.eventi e
+      left join crm.membri m on m.id = e.membro_id
+      where e.entita_tipo = 'invio' and e.entita_id = ${id}
+      order by e.creato_il desc
+      limit 200
+    `;
+    return c.json(
+      {
+        ok: true,
+        eventi: righe.map((r) => ({
+          id: r.id,
+          creato_il: r.creato_il.toISOString(),
+          azione: r.azione,
+          dati: r.dati,
+          membro_nome: r.membro_nome,
+          membro_email: r.membro_email,
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get eventi error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
 app.patch("/v1/invii/:id", async (c) => {
   const origin = c.req.header("Origin") || "";
   const guard = await autorizzaConsole(c);
@@ -1166,14 +1236,50 @@ app.patch("/v1/invii/:id", async (c) => {
       }
     }
 
-    const righeAggiornate = await sql<{ id: string }[]>`
-      update crm.invii
-      set stato = coalesce(${nuovoStato ?? null}, stato),
-          note  = case when ${body.note !== undefined} then ${nuoveNote ?? null} else note end
-      where id = ${id}
-      returning id
-    `;
-    if (righeAggiornate.length === 0) {
+    // Transazione: UPDATE invio + INSERT eventi. Se il log fallisce, roll
+    // back del cambio stato — meglio nessun cambio che un cambio senza audit.
+    const esito = await sql.begin(async (tx) => {
+      const righe = await tx<
+        { id: string; stato_vecchio: string; note_vecchie: string | null }[]
+      >`
+        with vecchio as (
+          select stato as stato_vecchio, note as note_vecchie from crm.invii where id = ${id}
+        )
+        update crm.invii i
+        set stato = coalesce(${nuovoStato ?? null}, stato),
+            note  = case when ${body.note !== undefined} then ${nuoveNote ?? null} else note end
+        from vecchio
+        where i.id = ${id}
+        returning i.id, vecchio.stato_vecchio, vecchio.note_vecchie
+      `;
+      if (righe.length === 0) return null;
+      const prima = righe[0]!;
+
+      if (nuovoStato && nuovoStato !== prima.stato_vecchio) {
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (
+            ${guard.membro.id}, 'invio', ${id}, 'cambio_stato',
+            ${sql.json({
+              stato_vecchio: prima.stato_vecchio,
+              stato_nuovo: nuovoStato,
+            })}
+          )
+        `;
+      }
+      if (body.note !== undefined && (nuoveNote ?? null) !== (prima.note_vecchie ?? null)) {
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (
+            ${guard.membro.id}, 'invio', ${id}, 'nota_aggiornata',
+            ${sql.json({ note: nuoveNote ?? "" })}
+          )
+        `;
+      }
+      return prima;
+    });
+
+    if (!esito) {
       return c.json(
         { ok: false, error: "invio non trovato" },
         404,
@@ -1181,7 +1287,7 @@ app.patch("/v1/invii/:id", async (c) => {
       );
     }
     return c.json(
-      { ok: true, id: righeAggiornate[0]!.id },
+      { ok: true, id: esito.id },
       200,
       corsHeadersConsole(origin),
     );
