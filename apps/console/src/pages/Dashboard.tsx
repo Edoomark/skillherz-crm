@@ -7,12 +7,14 @@ import { Moduli } from "./Moduli";
 import { DettaglioModulo } from "./DettaglioModulo";
 import { Policy } from "./Policy";
 import { Membri } from "./Membri";
+import { NuovoSito } from "./NuovoSito";
 
 type Vista =
   | { tipo: "contatti" }
   | { tipo: "contatto"; id: string }
   | { tipo: "moduli" }
   | { tipo: "modulo"; id: string }
+  | { tipo: "nuovo-sito" }
   | { tipo: "policy" }
   | { tipo: "membri" };
 
@@ -110,6 +112,13 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
           {vista.tipo === "moduli" && (
             <Moduli
               onApriModulo={(id) => setVista({ tipo: "modulo", id })}
+              onNuovoSito={() => setVista({ tipo: "nuovo-sito" })}
+            />
+          )}
+          {vista.tipo === "nuovo-sito" && (
+            <NuovoSito
+              onCreato={() => setVista({ tipo: "moduli" })}
+              onAnnulla={() => setVista({ tipo: "moduli" })}
             />
           )}
           {vista.tipo === "modulo" && (

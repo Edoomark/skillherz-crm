@@ -1,11 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiGet, type RispostaSiti, type ModuloSito, type Sito } from "../api";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  apiGet,
+  apiPost,
+  type RispostaSiti,
+  type ModuloSito,
+  type Sito,
+} from "../api";
 
 type Props = {
   onApriModulo: (id: string) => void;
+  onNuovoSito: () => void;
 };
 
-export function Moduli({ onApriModulo }: Props): JSX.Element {
+export function Moduli({ onApriModulo, onNuovoSito }: Props): JSX.Element {
   const q = useQuery({
     queryKey: ["siti"],
     queryFn: async () => apiGet<RispostaSiti>("/v1/siti"),
@@ -23,12 +31,20 @@ export function Moduli({ onApriModulo }: Props): JSX.Element {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <button
+          onClick={onNuovoSito}
+          className="text-sm rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
+        >
+          + nuovo sito
+        </button>
+      </div>
       {q.data.siti.map((s) => (
         <SitoCard key={s.id} sito={s} onApriModulo={onApriModulo} />
       ))}
       {q.data.siti.length === 0 && (
         <div className="text-sm text-slate-500 bg-white border border-slate-200 rounded-md p-6 text-center">
-          Nessun sito. Crea il primo dalla sezione builder (Fase 7).
+          Nessun sito. Clicca "+ nuovo sito" per iniziare.
         </div>
       )}
     </div>
@@ -42,6 +58,7 @@ function SitoCard({
   sito: Sito;
   onApriModulo: (id: string) => void;
 }): JSX.Element {
+  const [mostraForm, setMostraForm] = useState(false);
   return (
     <div className="bg-white border border-slate-200 rounded-md">
       <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
@@ -52,7 +69,19 @@ function SitoCard({
             {sito.dominio_live && ` • ${sito.dominio_live}`}
           </div>
         </div>
+        <button
+          onClick={() => setMostraForm((v) => !v)}
+          className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
+        >
+          {mostraForm ? "chiudi" : "+ modulo"}
+        </button>
       </div>
+      {mostraForm && (
+        <FormNuovoModulo
+          sitoId={sito.id}
+          onFatto={() => setMostraForm(false)}
+        />
+      )}
       {sito.moduli.length === 0 ? (
         <div className="p-5 text-sm text-slate-500">
           Nessun modulo in questo sito.
@@ -86,6 +115,72 @@ function SitoCard({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function FormNuovoModulo({
+  sitoId,
+  onFatto,
+}: {
+  sitoId: string;
+  onFatto: () => void;
+}): JSX.Element {
+  const qc = useQueryClient();
+  const [nome, setNome] = useState("");
+  const [descrizione, setDescrizione] = useState("");
+  const crea = useMutation({
+    mutationFn: async () =>
+      apiPost<{ ok: true; id: string }>("/v1/siti/" + sitoId + "/moduli", {
+        nome,
+        descrizione: descrizione || undefined,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["siti"] });
+      onFatto();
+    },
+  });
+  return (
+    <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-3">
+      <label className="block">
+        <span className="text-sm font-medium text-slate-700">Nome modulo</span>
+        <input
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          placeholder="es. iscrizione-newsletter"
+          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+        />
+      </label>
+      <label className="block">
+        <span className="text-sm font-medium text-slate-700">
+          Descrizione (opzionale)
+        </span>
+        <input
+          value={descrizione}
+          onChange={(e) => setDescrizione(e.target.value)}
+          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+        />
+      </label>
+      {crea.error && (
+        <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">
+          {crea.error instanceof Error ? crea.error.message : "errore"}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <button
+          onClick={() => crea.mutate()}
+          disabled={crea.isPending || !nome}
+          className="bg-slate-900 text-white rounded-md px-3 py-1.5 text-sm hover:bg-slate-800 disabled:opacity-50"
+        >
+          {crea.isPending ? "Creo..." : "Crea modulo"}
+        </button>
+        <button
+          onClick={onFatto}
+          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+        >
+          Annulla
+        </button>
+      </div>
     </div>
   );
 }
