@@ -5,15 +5,16 @@
 
 ## Priorita' 1 — prossimo commit
 
-- [ ] Endpoint `GET /v1/invii/:id` dedicato: ritorna `dati_specifici` + consenso minori (se presente) + storia audit
-- [ ] Scheda contatto: refactor per usare `GET /v1/invii/:id` e mostrare `dati_specifici` (campi azienda/ruolo/classe/eta/ecc.)
-- [ ] Migrazione `crm.eventi` + log automatici per gli UPDATE da PATCH /v1/invii/:id
+(vuoto: tutte le Fasi locali sono chiuse. Fase 3 = azioni utente, documentate in `docs/riferimento/deploy-prod.md`.)
 
-## Priorita' 2
+## Priorita' 2 (migliorie, non bloccanti)
 
-- [ ] Nuovo ruolo DB `crm_console` + migrazione: SELECT su tutto `crm`, UPDATE su `invii.stato`+`invii.note`+`membri`
-- [ ] Logica mail al genitore (Resend) con stub locale (console.log) + segnalibro per prod
-- [ ] Filtro per sito/modulo nella lista contatti (dropdown dei siti disponibili)
+- [ ] Nuovo ruolo DB `crm_console` separato da `crm_api`: SELECT su tutto `crm`, UPDATE su `invii.stato`+`invii.note`+`membri` (se vale la complessita' al deploy prod)
+- [ ] Filtro per sito/modulo nella lista contatti (dropdown)
+- [ ] Vista audit globale (timeline di tutti gli eventi, filtrabile per membro/entita)
+- [ ] Resend reale al posto dello stub kit (prod)
+- [ ] Pagina pubblica di consenso minori nel repo `skillherz-landing` che chiama `/v1/consenso/:token`
+- [ ] Script di confronto Sheet↔CRM giornaliero (post deploy)
 
 ## Da chiarire con l'utente (per sbloccare Fase 3+)
 
@@ -21,6 +22,9 @@ Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
 
 ## Fatto di recente (ultime 5 righe spuntate)
 
+- [x] Playbook deploy-prod.md + schema-crm aggiornato con 5 tabelle nuove — commit `3d66f5d`/`83714d2` (2026-10-26)
+- [x] Fase 7 completa (locale): builder sito+modulo+versione+pubblica+chiavi+kit stub + crm.kit_inviati, UI DettaglioModulo con tutte le mutazioni — commit `02d9752`/`79f5a18`/`fa476be`/`f4c0ab0` (2026-10-26)
+- [x] Fase 6 completa: policy privacy D5 + gestione membri con onboarding automatico via email + vista Moduli + eventi audit timeline — commit `02029ce`/`f4704b5`/`02d9752`/`caeb309` (2026-10-26)
 - [x] `GET /v1/invii` + `PATCH /v1/invii/:id` con policy PII minori + vista Contatti e SchedaContatto nella console (Vitest 39/39) — commit `4abf91d` (2026-10-26)
 - [x] Scaffolding `apps/console` (React+Vite+Tailwind+TanStack Query, Login/AccessoNegato/Dashboard) + endpoint `GET /v1/me` con validazione JWT Supabase — commit `dcaa3bb` (2026-10-26)
 - [x] Chiuse D1 (tool migrazioni `scripts/migrate.ts`), D2 (`.workers.dev`), D3 (`crm.membri` + Supabase Auth), D5 (opzione A), D7 (Workers Git Integration). Migrazione `crm.membri` applicata — commit `02029ce` (2026-10-26)

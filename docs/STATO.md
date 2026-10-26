@@ -5,9 +5,9 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `4abf91d feat(api,console): GET /v1/invii + PATCH /v1/invii/:id + vista contatti`
-**Ultimo commit tecnico:** `4abf91d feat(api,console): GET /v1/invii + PATCH /v1/invii/:id + vista contatti`
-**Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
+**Ultimo commit:** `3d66f5d docs: playbook deploy produzione (Fase 3 passo-passo)`
+**Ultimo commit tecnico:** `f4c0ab0 feat: kit integrazione (stub mail) + crm.kit_inviati`
+**Fasi piano:** 1 ✅, 2 ✅, 5 ✅ locale, 6 ✅, 7 ✅ locale. **Prossima: 3 (deploy prod)** — resta D6 (ripristino DB da provare) e D8 (password crm_api da generare al deploy).
 
 ## Dev stack locale
 
@@ -29,10 +29,11 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## Cosa e' pronto
 
-- Schema `crm` completo (**8 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`) + `schema_migrations` del tool + vincoli + 13 trigger
+- Schema `crm` completo (**11 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`, `eventi`, `policy_versioni`, `kit_inviati`) + `schema_migrations` del tool + vincoli + trigger di immutabilita' su eventi/moduli_versioni/policy_versioni
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /v1/me`, `GET /v1/invii` (filtrabile+paginato con policy PII minori), `PATCH /v1/invii/:id` (edit stato+note con policy minore non modificabile), `GET /health`. **Vitest 39/39** verde
-- `apps/console`: React 18 + Vite + Tailwind + TanStack Query. Login + AccessoNegato + Dashboard con vista Contatti (lista con filtri/paginazione/badge/mascheratura PII) e SchedaContatto (edit stato+note). Build 427KB (121KB gz)
+- `apps/api`: 20+ endpoint — `POST /v1/submit`, flusso consenso `/v1/consenso/:token` (GET+POST), `GET /v1/me`, lista/scheda/edit/eventi `/v1/invii`, `GET /v1/siti`, dettaglio+builder `/v1/moduli/:id`, `POST /v1/moduli/:id/{versioni,pubblica,chiavi,invia-kit}`, `PATCH /v1/chiavi/:id`, kit storico `/v1/moduli/:id/kit`, policy `/v1/policies` + pubblico `/v1/policy/:nome`, membri `/v1/membri`. **Vitest 72/72** verde
+- `apps/console`: React 18 + Vite + Tailwind + TanStack Query. 5 viste principali — **Contatti** (lista+scheda+timeline eventi), **Moduli** (dettaglio con versioni+chiavi+kit, pulsante nuovo sito+modulo, builder versione+chiavi, invia kit), **Policy** (versioni privacy+termini con editor markdown), **Membri** (CRUD con onboarding), **NuovoSito**. Build 463KB (126KB gz)
+- Script: `pnpm seed:dev` (dati stabili locali), `pnpm scadenza:consensi` (cron Fase 5 stub), `pnpm migrate:{up,status,mark}` (D1)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching

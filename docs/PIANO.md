@@ -78,27 +78,31 @@ Il pezzo piu' delicato dell'intero progetto.
 
 Chiude quando: un minore puo' compilare, il genitore riceve mail, conferma o rifiuta, il flusso di cancellazione automatica funziona in locale e produzione.
 
-## Fase 6 — Console interna 🚧
+## Fase 6 — Console interna ✅
 
-D3 chiusa: Supabase Auth condiviso + filtro `crm.membri`.
+D3 chiusa: Supabase Auth condiviso + filtro `crm.membri` + onboarding automatico via email.
 
-- ✅ Tabella `crm.membri` (user_id, email, ruoli[], stato) — commit `02029ce`
-- ⬜ `apps/console`: React 18 + Vite + Tailwind + shadcn/ui + TanStack Table/Query + React Hook Form + Zod (schemi condivisi gia' pronti)
-- ⬜ Login Supabase Auth: utente entra solo se esiste riga in `crm.membri` con `user_id = auth.uid()` e `stato='attivo'`
-- ⬜ Nuovo ruolo DB `crm_console` (lettura su tutto `crm`, write su `invii.stato` + `invii.note` + `crm.membri`)
-- ⬜ Vista tabella contatti (riproduce la UI del GESTIONALE CAMPAGNE attuale)
-- ⬜ Scheda contatto: campi tipizzati + `dati_specifici` + consensi + provenienza + note
-- ⬜ Policy "riservato" lato API: campi PII dei minori in attesa consenso nascosti alla console
-- ⬜ `crm.eventi` (chi ha fatto cosa, quando)
+- ✅ Tabella `crm.membri` (user_id nullable, email unique, ruoli[], stato) — commit `02029ce` + `20261026220000`
+- ✅ `apps/console`: React 18 + Vite + Tailwind + TanStack Query. Login Supabase Auth + guard `/v1/me`
+- ✅ Vista Contatti con filtri + paginazione + badge + mascheratura PII
+- ✅ Scheda contatto completa (dati, dati_specifici, consensi, tracking, timeline eventi)
+- ✅ Vista Moduli con dettaglio versioni + chiavi + statistiche
+- ✅ Vista Policy privacy (D5 opzione A)
+- ✅ Vista Membri con gestione ruoli + sospensione + onboarding pending
+- ✅ Policy "riservato" lato API su `/v1/invii*` (PII minori nascoste)
+- ✅ `crm.eventi` append-only + timeline nella scheda + log automatico su PATCH e azioni builder
+- ⬜ Nuovo ruolo DB `crm_console` (lettura su tutto `crm`, write su `invii.stato`+`invii.note`+`crm.membri`) — rimandato: `crm_api` basta per MVP; separazione va fatta al deploy prod se giustifica la complessita'
 
-## Fase 7 — Builder guidato e kit via mail
+## Fase 7 — Builder guidato e kit via mail ✅ (locale)
 
-- ⬜ "Crea nuovo sito" (form console, scrive `crm.siti` + prima riga `crm.clienti` se nuovo)
-- ⬜ "Crea nuovo modulo" (form console, genera versione v1 con campi scelti)
-- ⬜ "Pubblica versione" (per moduli senza minori: self-service; per moduli con minori: approvazione di un ruolo "approvatore")
-- ⬜ Generazione automatica di chiavi test + live
-- ⬜ Mail allo sviluppatore col kit (snippet, chiave test, link alla doc)
-- ⬜ `crm.kit_inviati` traccia chi ha ricevuto cosa quando
+- ✅ "Crea nuovo sito" (form console → POST /v1/siti)
+- ✅ "Crea nuovo modulo" inline per sito (POST /v1/siti/:id/moduli, 409 duplicati)
+- ✅ "Crea nuova versione" con editor campi + consenso (POST /v1/moduli/:id/versioni, numero progressivo)
+- ✅ "Pubblica versione": policy 403 se richiede_maggiore_14 senza ruolo approvatore (POST /v1/moduli/:id/pubblica)
+- ✅ Generazione chiavi test/live (POST /v1/moduli/:id/chiavi) + revoca con motivo (PATCH /v1/chiavi/:id)
+- ✅ Mail allo sviluppatore col kit (POST /v1/moduli/:id/invia-kit — stub locale; Resend in Fase 5 prod)
+- ✅ `crm.kit_inviati` traccia tutti gli invii (esito simulato/inviato/errore)
+- ⬜ Collegamento Resend reale (richiede chiave + dominio verificato — azione prod)
 
 ## Fase 8 — Siti clienti e satelliti
 
