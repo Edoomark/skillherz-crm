@@ -1,7 +1,14 @@
+import { useState } from "react";
 import { supabase } from "../supabase";
 import type { Membro } from "../api";
+import { Contatti } from "./Contatti";
+import { SchedaContatto } from "./SchedaContatto";
+
+type Vista = { tipo: "lista" } | { tipo: "scheda"; id: string };
 
 export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
+  const [vista, setVista] = useState<Vista>({ tipo: "lista" });
+
   async function logout(): Promise<void> {
     await supabase.auth.signOut();
   }
@@ -9,9 +16,22 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
   return (
     <div className="min-h-full flex flex-col">
       <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
-        <div>
-          <div className="text-sm font-semibold">Console CRM</div>
-          <div className="text-xs text-slate-500">Edoomark</div>
+        <div className="flex items-center gap-6">
+          <div>
+            <div className="text-sm font-semibold">Console CRM</div>
+            <div className="text-xs text-slate-500">Edoomark</div>
+          </div>
+          <button
+            onClick={() => setVista({ tipo: "lista" })}
+            className={
+              "text-sm px-2 py-1 rounded " +
+              (vista.tipo === "lista"
+                ? "bg-slate-900 text-white"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Contatti
+          </button>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
@@ -31,30 +51,18 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
         </div>
       </header>
 
-      <main className="flex-1 p-6">
-        <div className="max-w-4xl mx-auto">
-          <h1 className="text-2xl font-semibold">Benvenuto</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            La console e' agli inizi: qui arriveranno la lista contatti, la
-            scheda per aggiornare stato e note, e la gestione dei moduli.
-          </p>
-
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <section className="bg-white rounded-lg border border-slate-200 p-4">
-              <h2 className="font-medium">Prossimo: lista contatti</h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Tabella filtrabile sui campi di <code>crm.invii</code>.
-                Riprodurra' la UI del gestionale campagne attuale.
-              </p>
-            </section>
-            <section className="bg-white rounded-lg border border-slate-200 p-4">
-              <h2 className="font-medium">Poi: scheda contatto</h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Edit di <code>stato</code> e <code>note</code>, vista dei consensi
-                e della provenienza.
-              </p>
-            </section>
-          </div>
+      <main className="flex-1 p-6 bg-slate-50">
+        <div className="max-w-6xl mx-auto">
+          {vista.tipo === "lista" ? (
+            <Contatti
+              onApriContatto={(id) => setVista({ tipo: "scheda", id })}
+            />
+          ) : (
+            <SchedaContatto
+              invioId={vista.id}
+              onIndietro={() => setVista({ tipo: "lista" })}
+            />
+          )}
         </div>
       </main>
     </div>

@@ -1,11 +1,13 @@
 // API CRM — Worker Cloudflare (Hono).
 //
 // Endpoint:
-//   GET  /health                   — probe
-//   POST /v1/submit                — riceve il form di una landing
-//   GET  /v1/consenso/:token       — metadati del consenso del genitore
-//   POST /v1/consenso/:token       — scelta del genitore ({scelta: 'conferma'|'rifiuta'})
-//   GET  /v1/me                    — identita' + ruoli del membro console (JWT Supabase)
+//   GET   /health                  — probe
+//   POST  /v1/submit               — riceve il form di una landing
+//   GET   /v1/consenso/:token      — metadati del consenso del genitore
+//   POST  /v1/consenso/:token      — scelta del genitore ({scelta: 'conferma'|'rifiuta'})
+//   GET   /v1/me                   — identita' + ruoli del membro console (JWT Supabase)
+//   GET   /v1/invii                — lista contatti per la console (filtrabile, paginata)
+//   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
@@ -644,6 +646,380 @@ app.get("/v1/me", async (c) => {
     } catch {
       // ignore
     }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Console: lista invii + edit stato/note
+// ---------------------------------------------------------------------------
+// Entrambi gli endpoint richiedono un JWT Supabase valido + riga attiva in
+// `crm.membri`. La policy "riservato" nasconde PII dei minori in attesa di
+// consenso: la riga appare in lista ma email/nome/telefono sono mascherate
+// finche' il genitore non conferma (CONTESTO sez. 2 punto 6, REGOLE #12).
+
+type MembroAutorizzato = {
+  id: string;
+  email: string;
+  nome: string | null;
+  ruoli: string[];
+};
+
+async function autorizzaConsole(
+  c: {
+    env: { DATABASE_URL: string; SUPABASE_JWT_SECRET: string };
+    req: { header: (name: string) => string | undefined };
+  },
+): Promise<
+  | { ok: true; sql: postgres.Sql; membro: MembroAutorizzato }
+  | { ok: false; status: 401 | 403; error: string }
+> {
+  const auth = c.req.header("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) {
+    return { ok: false, status: 401, error: "token mancante" };
+  }
+  const jwt = auth.slice("Bearer ".length);
+
+  let payload: { sub?: string };
+  try {
+    payload = (await verify(jwt, c.env.SUPABASE_JWT_SECRET, "HS256")) as {
+      sub?: string;
+    };
+  } catch {
+    return { ok: false, status: 401, error: "token non valido" };
+  }
+  if (!payload.sub) {
+    return { ok: false, status: 401, error: "token senza sub" };
+  }
+
+  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
+  const righe = await sql<MembroAutorizzato[]>`
+    select id, email, nome, ruoli
+    from crm.membri
+    where user_id = ${payload.sub}
+      and stato = 'attivo'
+      and eliminato_il is null
+    limit 1
+  `;
+  const membro = righe[0];
+  if (!membro) {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+    return { ok: false, status: 403, error: "utente non autorizzato" };
+  }
+  return { ok: true, sql, membro };
+}
+
+const STATI_INVIO = [
+  "nuovo",
+  "contattato",
+  "archiviato",
+  "spam",
+  "in_attesa_consenso",
+  "consenso_rifiutato",
+] as const;
+
+type StatoInvio = (typeof STATI_INVIO)[number];
+
+function piiRiservate(
+  maggiore14: boolean | null,
+  stato: string,
+): boolean {
+  return maggiore14 === false && stato === "in_attesa_consenso";
+}
+
+app.options("/v1/invii", (c) => {
+  const origin = c.req.header("Origin") || "*";
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
+app.options("/v1/invii/:id", (c) => {
+  const origin = c.req.header("Origin") || "*";
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "PATCH, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
+app.get("/v1/invii", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    // Parsing filtri (tutti opzionali). Limitiamo a valori sani.
+    const url = new URL(c.req.raw.url);
+    const stato = url.searchParams.get("stato");
+    const sitoId = url.searchParams.get("sito_id");
+    const moduloId = url.searchParams.get("modulo_id");
+    const q = url.searchParams.get("q");
+    const limit = Math.min(
+      Math.max(parseInt(url.searchParams.get("limit") || "50", 10) || 50, 1),
+      200,
+    );
+    const offset = Math.max(
+      parseInt(url.searchParams.get("offset") || "0", 10) || 0,
+      0,
+    );
+
+    if (stato && !(STATI_INVIO as readonly string[]).includes(stato)) {
+      return c.json(
+        { ok: false, error: "stato non valido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    // Il builder di postgres.js accetta `sql``...`` dentro `sql``...`` per
+    // predicati composizionali. Usiamo questo pattern per i filtri opzionali.
+    const filtriStato = stato ? sql`and i.stato = ${stato}` : sql``;
+    const filtriSito = sitoId ? sql`and i.sito_id = ${sitoId}` : sql``;
+    const filtriModulo = moduloId
+      ? sql`and i.modulo_id = ${moduloId}`
+      : sql``;
+    const qLike = q ? "%" + q.toLowerCase() + "%" : null;
+    const filtriQ = qLike
+      ? sql`and (
+          lower(coalesce(i.email, '')) like ${qLike}
+          or lower(coalesce(i.nome, '')) like ${qLike}
+          or lower(coalesce(i.cognome, '')) like ${qLike}
+          or lower(coalesce(i.campagna, '')) like ${qLike}
+        )`
+      : sql``;
+
+    const righe = await sql<
+      {
+        id: string;
+        creato_il: Date;
+        stato: string;
+        email: string | null;
+        nome: string | null;
+        cognome: string | null;
+        telefono: string | null;
+        campagna: string | null;
+        modulo_id: string;
+        modulo_nome: string;
+        sito_id: string;
+        sito_nome: string;
+        maggiore_14: boolean | null;
+        prova: boolean;
+      }[]
+    >`
+      select i.id, i.creato_il, i.stato,
+             i.email, i.nome, i.cognome, i.telefono, i.campagna,
+             i.modulo_id, m.nome as modulo_nome,
+             i.sito_id,   s.nome as sito_nome,
+             i.maggiore_14, i.prova
+      from crm.invii i
+      join crm.moduli m on m.id = i.modulo_id
+      join crm.siti   s on s.id = i.sito_id
+      where true
+        ${filtriStato}
+        ${filtriSito}
+        ${filtriModulo}
+        ${filtriQ}
+      order by i.creato_il desc
+      limit ${limit}
+      offset ${offset}
+    `;
+
+    const conta = await sql<{ totale: number }[]>`
+      select count(*)::int as totale
+      from crm.invii i
+      where true
+        ${filtriStato}
+        ${filtriSito}
+        ${filtriModulo}
+        ${filtriQ}
+    `;
+    const totale = conta[0]!.totale;
+
+    const risultato = righe.map((r) => {
+      const riservato = piiRiservate(r.maggiore_14, r.stato);
+      return {
+        id: r.id,
+        creato_il: r.creato_il.toISOString(),
+        stato: r.stato,
+        email: riservato ? null : r.email,
+        nome: riservato ? null : r.nome,
+        cognome: riservato ? null : r.cognome,
+        telefono: riservato ? null : r.telefono,
+        campagna: r.campagna,
+        modulo_id: r.modulo_id,
+        modulo_nome: r.modulo_nome,
+        sito_id: r.sito_id,
+        sito_nome: r.sito_nome,
+        maggiore_14: r.maggiore_14,
+        prova: r.prova,
+        pii_riservate: riservato,
+      };
+    });
+
+    return c.json(
+      { ok: true, righe: risultato, totale, limit, offset },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get invii error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.patch("/v1/invii/:id", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        id,
+      )
+    ) {
+      return c.json(
+        { ok: false, error: "id non valido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const raw = await c.req.text();
+    let body: { stato?: unknown; note?: unknown };
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return c.json(
+        { ok: false, error: "payload non JSON" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    let nuovoStato: StatoInvio | undefined;
+    if (body.stato !== undefined) {
+      if (!(STATI_INVIO as readonly string[]).includes(body.stato as string)) {
+        return c.json(
+          { ok: false, error: "stato non valido" },
+          400,
+          corsHeadersConsole(origin),
+        );
+      }
+      nuovoStato = body.stato as StatoInvio;
+    }
+
+    let nuoveNote: string | null | undefined;
+    if (body.note !== undefined) {
+      if (body.note !== null && typeof body.note !== "string") {
+        return c.json(
+          { ok: false, error: "note deve essere string o null" },
+          400,
+          corsHeadersConsole(origin),
+        );
+      }
+      nuoveNote = body.note as string | null;
+    }
+
+    if (nuovoStato === undefined && nuoveNote === undefined) {
+      return c.json(
+        { ok: false, error: "niente da aggiornare" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    // Policy: lo stato di un invio minore in attesa di consenso NON si cambia
+    // a mano. Deve passare per il flusso /v1/consenso. Fail-fast con 409.
+    if (nuovoStato) {
+      const [esistente] = await sql<
+        { maggiore_14: boolean | null; stato: string }[]
+      >`
+        select maggiore_14, stato from crm.invii where id = ${id}
+      `;
+      if (!esistente) {
+        return c.json(
+          { ok: false, error: "invio non trovato" },
+          404,
+          corsHeadersConsole(origin),
+        );
+      }
+      if (
+        esistente.maggiore_14 === false &&
+        esistente.stato === "in_attesa_consenso" &&
+        nuovoStato !== "in_attesa_consenso"
+      ) {
+        return c.json(
+          {
+            ok: false,
+            error:
+              "stato di un minore in attesa di consenso non modificabile dalla console",
+          },
+          409,
+          corsHeadersConsole(origin),
+        );
+      }
+    }
+
+    const righeAggiornate = await sql<{ id: string }[]>`
+      update crm.invii
+      set stato = coalesce(${nuovoStato ?? null}, stato),
+          note  = case when ${body.note !== undefined} then ${nuoveNote ?? null} else note end
+      where id = ${id}
+      returning id
+    `;
+    if (righeAggiornate.length === 0) {
+      return c.json(
+        { ok: false, error: "invio non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    return c.json(
+      { ok: true, id: righeAggiornate[0]!.id },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("patch invio error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
   }
 });
 

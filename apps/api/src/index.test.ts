@@ -13,6 +13,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
+import { sign } from "hono/jwt";
 import app from "./index";
 
 const DATABASE_URL =
@@ -23,10 +24,12 @@ const CHIAVE_TEST = "pub_test_1e18dfee262b56e1cbfd86b3e3b56489";
 const VERSIONE_TEST = "v1-orient-20261026";
 const CHIAVE_STUDENTI = "pub_test_5ebe2294ecd0e0f08eab7690d2a6ee69";
 const VERSIONE_STUDENTI = "v1-studenti-20261026";
+const SUPABASE_JWT_SECRET =
+  "super-secret-jwt-token-with-at-least-32-characters-long";
 
 const sql = postgres(DATABASE_URL_ADMIN, { max: 1, prepare: false });
 
-const env = { DATABASE_URL };
+const env = { DATABASE_URL, SUPABASE_JWT_SECRET };
 
 function runId(): string {
   return "test-" + Math.random().toString(36).slice(2, 10);
@@ -460,5 +463,451 @@ describe("POST /v1/consenso/:token", () => {
   it("token malformato → 400", async () => {
     const r = await post("non-un-uuid", { scelta: "conferma" });
     expect(r.status).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Console: /v1/me, /v1/invii, PATCH /v1/invii/:id
+// ---------------------------------------------------------------------------
+
+async function jwtPer(sub: string): Promise<string> {
+  // JWT come lo emette Supabase: `sub` = user_id, `role` = 'authenticated',
+  // scadenza lontana. L'API verifica solo la firma HS256 e `sub`.
+  return sign(
+    {
+      sub,
+      role: "authenticated",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    },
+    SUPABASE_JWT_SECRET,
+    "HS256",
+  );
+}
+
+async function creaMembro(opts: {
+  email: string;
+  nome?: string;
+  ruoli?: string[];
+}): Promise<{ user_id: string; token: string }> {
+  // user_id arbitrario (crm.membri non ha FK verso auth.users: solo unique).
+  // In test non simuliamo auth.users: ci basta che il JWT abbia `sub` = user_id.
+  const user_id = crypto.randomUUID();
+  await sql`
+    insert into crm.membri (user_id, email, nome, ruoli)
+    values (${user_id}, ${opts.email}, ${opts.nome ?? null}, ${opts.ruoli ?? ["sviluppo"]})
+  `;
+  const token = await jwtPer(user_id);
+  return { user_id, token };
+}
+
+async function cleanupMembro(user_id: string): Promise<void> {
+  await sql`delete from crm.membri where user_id = ${user_id}`;
+}
+
+describe("GET /v1/me (console)", () => {
+  it("JWT valido + membro attivo → 200 con nome e ruoli", async () => {
+    const m = await creaMembro({
+      email: "me-ok@example.com",
+      nome: "Me OK",
+      ruoli: ["sviluppo", "approvatore"],
+    });
+    try {
+      const r = await app.request(
+        "/v1/me",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        ok: boolean;
+        email: string;
+        nome: string;
+        ruoli: string[];
+      };
+      expect(j.ok).toBe(true);
+      expect(j.email).toBe("me-ok@example.com");
+      expect(j.ruoli).toEqual(["sviluppo", "approvatore"]);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("JWT valido ma utente non in crm.membri → 403", async () => {
+    const token = await jwtPer(crypto.randomUUID());
+    const r = await app.request(
+      "/v1/me",
+      { headers: { Authorization: "Bearer " + token } },
+      env,
+    );
+    expect(r.status).toBe(403);
+  });
+
+  it("membro sospeso → 403", async () => {
+    const m = await creaMembro({ email: "me-sosp@example.com" });
+    await sql`update crm.membri set stato='sospeso' where user_id = ${m.user_id}`;
+    try {
+      const r = await app.request(
+        "/v1/me",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(403);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("JWT firmato con secret sbagliato → 401", async () => {
+    const token = await sign(
+      { sub: "qualunque", exp: Math.floor(Date.now() / 1000) + 3600 },
+      "chiave-sbagliata-sbagliata-sbagliata-sbagliata",
+      "HS256",
+    );
+    const r = await app.request(
+      "/v1/me",
+      { headers: { Authorization: "Bearer " + token } },
+      env,
+    );
+    expect(r.status).toBe(401);
+  });
+
+  it("senza Authorization → 401", async () => {
+    const r = await app.request("/v1/me", {}, env);
+    expect(r.status).toBe(401);
+  });
+});
+
+describe("GET /v1/invii (console)", () => {
+  it("lista + filtro per campagna via q + totale coerente", async () => {
+    const m = await creaMembro({ email: "list1@example.com" });
+    const id = runId();
+    try {
+      // Due invii della stessa campagna, uno di altra
+      await submit({
+        consenso_privacy: "si",
+        consenso_versione: VERSIONE_TEST,
+        nome: "Alice",
+        email: "alice@example.com",
+        campagna: id,
+        secondi: 15,
+      });
+      await submit({
+        consenso_privacy: "si",
+        consenso_versione: VERSIONE_TEST,
+        nome: "Bob",
+        email: "bob@example.com",
+        campagna: id,
+        secondi: 15,
+      });
+
+      const r = await app.request(
+        "/v1/invii?q=" + encodeURIComponent(id),
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        ok: boolean;
+        righe: Array<{
+          email: string | null;
+          stato: string;
+          pii_riservate: boolean;
+        }>;
+        totale: number;
+      };
+      expect(j.ok).toBe(true);
+      expect(j.totale).toBe(2);
+      expect(j.righe).toHaveLength(2);
+      expect(j.righe.every((r) => r.pii_riservate === false)).toBe(true);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("minore in attesa consenso: riga presente ma PII nulle, pii_riservate=true", async () => {
+    const m = await creaMembro({ email: "list2@example.com" });
+    const id = runId();
+    try {
+      // Submit minore → genera consenso in attesa
+      await app.request(
+        "/v1/submit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+            "X-CRM-Key": CHIAVE_STUDENTI,
+          },
+          body: JSON.stringify({
+            consenso_privacy: "si",
+            consenso_versione: VERSIONE_STUDENTI,
+            nome: "Minore",
+            email: "minore@example.com",
+            maggiore14: "no",
+            emailGenitore: "genitore@example.com",
+            campagna: id,
+            secondi: 15,
+          }),
+        },
+        env,
+      );
+
+      const r = await app.request(
+        "/v1/invii?q=" + encodeURIComponent(id),
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      const j = (await r.json()) as {
+        righe: Array<{
+          email: string | null;
+          nome: string | null;
+          stato: string;
+          pii_riservate: boolean;
+          maggiore_14: boolean | null;
+        }>;
+      };
+      expect(j.righe).toHaveLength(1);
+      const r0 = j.righe[0]!;
+      expect(r0.stato).toBe("in_attesa_consenso");
+      expect(r0.maggiore_14).toBe(false);
+      expect(r0.pii_riservate).toBe(true);
+      expect(r0.email).toBeNull();
+      expect(r0.nome).toBeNull();
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("filtro stato=nuovo esclude gli spam", async () => {
+    const m = await creaMembro({ email: "list3@example.com" });
+    const id = runId();
+    try {
+      await submit({
+        consenso_privacy: "si",
+        consenso_versione: VERSIONE_TEST,
+        campagna: id,
+        secondi: 15,
+      });
+      await submit({
+        consenso_privacy: "si",
+        consenso_versione: VERSIONE_TEST,
+        campagna: id,
+        sito_web: "https://bot.example.com",
+        secondi: 15,
+      });
+
+      const nuovi = await app.request(
+        "/v1/invii?stato=nuovo&q=" + encodeURIComponent(id),
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      const jN = (await nuovi.json()) as { totale: number };
+      expect(jN.totale).toBe(1);
+
+      const spam = await app.request(
+        "/v1/invii?stato=spam&q=" + encodeURIComponent(id),
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      const jS = (await spam.json()) as { totale: number };
+      expect(jS.totale).toBe(1);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("non autorizzato → 403, non entra in query", async () => {
+    const token = await jwtPer(crypto.randomUUID());
+    const r = await app.request(
+      "/v1/invii",
+      { headers: { Authorization: "Bearer " + token } },
+      env,
+    );
+    expect(r.status).toBe(403);
+  });
+
+  it("stato=xxx invalido → 400", async () => {
+    const m = await creaMembro({ email: "list4@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/invii?stato=xxx",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+});
+
+describe("PATCH /v1/invii/:id (console)", () => {
+  async function creaInvio(campagna: string): Promise<string> {
+    await submit({
+      consenso_privacy: "si",
+      consenso_versione: VERSIONE_TEST,
+      email: "patch@example.com",
+      campagna,
+      secondi: 15,
+    });
+    const [row] = await sql<{ id: string }[]>`
+      select id from crm.invii where campagna = ${campagna} limit 1
+    `;
+    return row!.id;
+  }
+
+  async function patch(
+    id: string,
+    body: unknown,
+    token: string,
+  ): Promise<Response> {
+    return app.request(
+      "/v1/invii/" + id,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify(body),
+      },
+      env,
+    );
+  }
+
+  it("stato='contattato' + note → aggiornato", async () => {
+    const m = await creaMembro({ email: "pat1@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      const r = await patch(
+        invioId,
+        { stato: "contattato", note: "chiamato il 2026-10-26" },
+        m.token,
+      );
+      expect(r.status).toBe(200);
+      const [row] = await sql<{ stato: string; note: string | null }[]>`
+        select stato, note from crm.invii where id = ${invioId}
+      `;
+      expect(row!.stato).toBe("contattato");
+      expect(row!.note).toBe("chiamato il 2026-10-26");
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("solo note (senza stato) → aggiorna solo note", async () => {
+    const m = await creaMembro({ email: "pat2@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      const r = await patch(invioId, { note: "solo nota" }, m.token);
+      expect(r.status).toBe(200);
+      const [row] = await sql<{ stato: string; note: string | null }[]>`
+        select stato, note from crm.invii where id = ${invioId}
+      `;
+      expect(row!.stato).toBe("nuovo");
+      expect(row!.note).toBe("solo nota");
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("body vuoto → 400", async () => {
+    const m = await creaMembro({ email: "pat3@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      const r = await patch(invioId, {}, m.token);
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("stato invalido → 400", async () => {
+    const m = await creaMembro({ email: "pat4@example.com" });
+    const id = runId();
+    try {
+      const invioId = await creaInvio(id);
+      const r = await patch(invioId, { stato: "boh" }, m.token);
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("id malformato → 400", async () => {
+    const m = await creaMembro({ email: "pat5@example.com" });
+    try {
+      const r = await patch("not-a-uuid", { stato: "contattato" }, m.token);
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("id valido ma inesistente → 404", async () => {
+    const m = await creaMembro({ email: "pat6@example.com" });
+    try {
+      const r = await patch(
+        "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        { stato: "contattato" },
+        m.token,
+      );
+      expect(r.status).toBe(404);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("minore in attesa consenso → 409 (non modificabile dalla console)", async () => {
+    const m = await creaMembro({ email: "pat7@example.com" });
+    const id = runId();
+    try {
+      // Submit minore
+      await app.request(
+        "/v1/submit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+            "X-CRM-Key": CHIAVE_STUDENTI,
+          },
+          body: JSON.stringify({
+            consenso_privacy: "si",
+            consenso_versione: VERSIONE_STUDENTI,
+            maggiore14: "no",
+            emailGenitore: "genitore@example.com",
+            campagna: id,
+            secondi: 15,
+          }),
+        },
+        env,
+      );
+      const [row] = await sql<{ id: string }[]>`
+        select id from crm.invii where campagna = ${id} limit 1
+      `;
+      const r = await patch(row!.id, { stato: "contattato" }, m.token);
+      expect(r.status).toBe(409);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("non autorizzato → 403", async () => {
+    const token = await jwtPer(crypto.randomUUID());
+    const r = await app.request(
+      "/v1/invii/ffffffff-ffff-4fff-8fff-ffffffffffff",
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ stato: "contattato" }),
+      },
+      env,
+    );
+    expect(r.status).toBe(403);
   });
 });
