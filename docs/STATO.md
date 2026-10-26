@@ -41,14 +41,14 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Fase 6 console (continuo): endpoint `GET /v1/invii/:id` dedicato con `dati_specifici` + consensi, ruolo DB `crm_console` separato, `crm.eventi` per audit
-- Fase 3 pilota: deploy del Worker CRM su `*.workers.dev`, migrazione prod via `pnpm migrate:up`, aggiornamento landing orientamento con doppia fetch (richiede azioni utente D6 ripristino DB + D8 password crm_api + collegamento repo a Cloudflare Workers)
-- Residuo in DB locale: modulo scollegato `studenti_smoke` (sparisce al prossimo `pnpm db:reset`)
+(nessun task tecnico locale sbloccato: Fasi 1/2/5-loc/6/7-loc chiuse.)
+
+**Prossima azione = utente:** vedi `docs/riferimento/deploy-prod.md` per il deploy di produzione passo-passo. Punti aperti: D6 (test ripristino DB) e D8 (generazione password `crm_api`) sono operativi, da fare al momento del deploy.
 
 ## Blocchi attivi
 
-- **Fase 3 (deploy produzione):** vedi `DOMANDE-APERTE.md` → D1, D2, D5, D6, D7
-- **Fase 6 (console):** vedi `DOMANDE-APERTE.md` → D3
+- **Fase 3 (deploy produzione):** azioni D6 + D8 (vedi `DOMANDE-APERTE.md`). D1/D2/D5/D7 chiuse.
+- Residuo in DB locale: modulo scollegato `studenti_smoke` + righe test varie (non interferiscono con seed/test; spariscono al prossimo `pnpm db:reset`).
 
 Finche' questi non sono chiusi, lavoriamo in locale e sulla Fase 2.
 
