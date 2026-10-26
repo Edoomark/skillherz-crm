@@ -21,7 +21,9 @@
 //   GET   /v1/policy/:nome         — ultima versione pubblicata di una policy (PUBBLICO)
 //   GET   /v1/policies             — tutte le versioni di tutte le policy (console)
 //   POST  /v1/policies             — nuova versione (bozza o pubblicata)
-//   POST  /v1/policies/:id/pubblica — pubblica una bozza
+//   GET   /v1/membri               — elenco membri (console)
+//   POST  /v1/membri               — nuovo membro (email + nome + ruoli; user_id nullo)
+//   PATCH /v1/membri/:id           — stato (attivo|sospeso) o ruoli; non puoi auto-sospenderti
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
@@ -580,86 +582,30 @@ app.options("/v1/me", (c) => {
 
 app.get("/v1/me", async (c) => {
   const origin = c.req.header("Origin") || "";
-  const auth = c.req.header("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) {
+  // Riusa `autorizzaConsole` che gia' gestisce JWT + lookup user_id +
+  // onboarding automatico via email (lookup 2).
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
     return c.json(
-      { ok: false, error: "token mancante" },
-      401,
+      { ok: false, error: guard.error },
+      guard.status,
       corsHeadersConsole(origin),
     );
   }
-  const jwt = auth.slice("Bearer ".length);
-
-  let payload: { sub?: string; email?: string };
   try {
-    payload = (await verify(jwt, c.env.SUPABASE_JWT_SECRET, "HS256")) as {
-      sub?: string;
-      email?: string;
-    };
-  } catch {
-    return c.json(
-      { ok: false, error: "token non valido" },
-      401,
-      corsHeadersConsole(origin),
-    );
-  }
-  if (!payload.sub) {
-    return c.json(
-      { ok: false, error: "token senza sub" },
-      401,
-      corsHeadersConsole(origin),
-    );
-  }
-
-  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
-  try {
-    const righe = await sql<
-      {
-        id: string;
-        email: string;
-        nome: string | null;
-        ruoli: string[];
-      }[]
-    >`
-      select id, email, nome, ruoli
-      from crm.membri
-      where user_id = ${payload.sub}
-        and stato = 'attivo'
-        and eliminato_il is null
-      limit 1
-    `;
-    const m = righe[0];
-    if (!m) {
-      return c.json(
-        { ok: false, error: "utente non autorizzato" },
-        403,
-        corsHeadersConsole(origin),
-      );
-    }
     return c.json(
       {
         ok: true,
-        id: m.id,
-        email: m.email,
-        nome: m.nome,
-        ruoli: m.ruoli,
+        id: guard.membro.id,
+        email: guard.membro.email,
+        nome: guard.membro.nome,
+        ruoli: guard.membro.ruoli,
       },
       200,
       corsHeadersConsole(origin),
     );
-  } catch (err) {
-    console.error("me error", err);
-    return c.json(
-      { ok: false, error: "errore interno" },
-      500,
-      corsHeadersConsole(origin),
-    );
   } finally {
-    try {
-      await sql.end({ timeout: 5 });
-    } catch {
-      // ignore
-    }
+    await guard.sql.end({ timeout: 5 }).catch(() => undefined);
   }
 });
 
@@ -693,10 +639,11 @@ async function autorizzaConsole(
   }
   const jwt = auth.slice("Bearer ".length);
 
-  let payload: { sub?: string };
+  let payload: { sub?: string; email?: string };
   try {
     payload = (await verify(jwt, c.env.SUPABASE_JWT_SECRET, "HS256")) as {
       sub?: string;
+      email?: string;
     };
   } catch {
     return { ok: false, status: 401, error: "token non valido" };
@@ -706,15 +653,31 @@ async function autorizzaConsole(
   }
 
   const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
-  const righe = await sql<MembroAutorizzato[]>`
+
+  // Lookup 1: per user_id (via JWT sub).
+  let membro = (await sql<MembroAutorizzato[]>`
     select id, email, nome, ruoli
     from crm.membri
     where user_id = ${payload.sub}
       and stato = 'attivo'
       and eliminato_il is null
     limit 1
-  `;
-  const membro = righe[0];
+  `)[0];
+
+  // Lookup 2 (onboarding): se nessuna riga per user_id ma il JWT ha un email,
+  // cerca una riga con quella email e user_id NULL. Se c'e', associa l'user_id.
+  if (!membro && payload.email) {
+    membro = (await sql<MembroAutorizzato[]>`
+      update crm.membri
+      set user_id = ${payload.sub}
+      where email = ${payload.email.toLowerCase()}
+        and user_id is null
+        and stato = 'attivo'
+        and eliminato_il is null
+      returning id, email, nome, ruoli
+    `)[0];
+  }
+
   if (!membro) {
     await sql.end({ timeout: 5 }).catch(() => undefined);
     return { ok: false, status: 403, error: "utente non autorizzato" };
@@ -2215,6 +2178,254 @@ app.post("/v1/policies", async (c) => {
     );
   } catch (err) {
     console.error("post policy error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Membri console (gating). user_id null = onboarding pending.
+// ---------------------------------------------------------------------------
+
+const RUOLI_VALIDI = ["sviluppo", "marketing", "approvatore"] as const;
+
+app.get("/v1/membri", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const righe = await sql<
+      {
+        id: string;
+        user_id: string | null;
+        email: string;
+        nome: string | null;
+        ruoli: string[];
+        stato: string;
+        creato_il: Date;
+      }[]
+    >`
+      select id, user_id, email, nome, ruoli, stato, creato_il
+      from crm.membri
+      where eliminato_il is null
+      order by stato, email
+    `;
+    return c.json(
+      {
+        ok: true,
+        membri: righe.map((r) => ({
+          id: r.id,
+          user_id: r.user_id,
+          email: r.email,
+          nome: r.nome,
+          ruoli: r.ruoli,
+          stato: r.stato,
+          creato_il: r.creato_il.toISOString(),
+          onboarding_pending: r.user_id === null,
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get membri error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/membri", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const body = (await c.req.json().catch(() => null)) as {
+      email?: string;
+      nome?: string;
+      ruoli?: string[];
+    } | null;
+    if (!body || !body.email || !Array.isArray(body.ruoli)) {
+      return c.json(
+        { ok: false, error: "email e ruoli obbligatori" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (
+      body.ruoli.some((r) => !(RUOLI_VALIDI as readonly string[]).includes(r))
+    ) {
+      return c.json(
+        { ok: false, error: "ruoli invalidi" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    try {
+      const [m] = await sql<{ id: string }[]>`
+        insert into crm.membri (user_id, email, nome, ruoli, stato)
+        values (null, ${body.email.toLowerCase()}, ${body.nome ?? null}, ${body.ruoli}, 'attivo')
+        returning id
+      `;
+      await logEvento(sql, guard.membro.id, "membro", m!.id, "creato", {
+        email: body.email.toLowerCase(),
+        ruoli: body.ruoli,
+      });
+      return c.json(
+        { ok: true, id: m!.id },
+        201,
+        corsHeadersConsole(origin),
+      );
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      if (code === "23505") {
+        return c.json(
+          { ok: false, error: "email gia' registrata" },
+          409,
+          corsHeadersConsole(origin),
+        );
+      }
+      throw err;
+    }
+  } catch (err) {
+    console.error("post membro error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.patch("/v1/membri/:id", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      stato?: string;
+      ruoli?: string[];
+      nome?: string;
+    } | null;
+    if (!body) {
+      return c.json(
+        { ok: false, error: "payload non JSON" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (
+      body.stato !== undefined &&
+      body.stato !== "attivo" &&
+      body.stato !== "sospeso" &&
+      body.stato !== "rimosso"
+    ) {
+      return c.json(
+        { ok: false, error: "stato invalido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (
+      body.ruoli !== undefined &&
+      body.ruoli.some((r) => !(RUOLI_VALIDI as readonly string[]).includes(r))
+    ) {
+      return c.json(
+        { ok: false, error: "ruoli invalidi" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    // Policy: non puoi auto-cambiare stato (sospendi te stesso ti farebbe
+    // uscire e non potresti riattivarti).
+    if (id === guard.membro.id && body.stato && body.stato !== "attivo") {
+      return c.json(
+        { ok: false, error: "non puoi sospendere/rimuovere te stesso" },
+        409,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const esito = await sql.begin(async (tx) => {
+      const [vecchio] = await tx<
+        { stato: string; ruoli: string[]; nome: string | null }[]
+      >`
+        select stato, ruoli, nome from crm.membri where id = ${id} and eliminato_il is null
+      `;
+      if (!vecchio) return null;
+
+      await tx`
+        update crm.membri
+        set stato = coalesce(${body.stato ?? null}, stato),
+            ruoli = case when ${body.ruoli !== undefined} then ${body.ruoli ?? []}::text[] else ruoli end,
+            nome = case when ${body.nome !== undefined} then ${body.nome ?? null} else nome end,
+            eliminato_il = case when ${body.stato === "rimosso"} then now() else eliminato_il end
+        where id = ${id}
+      `;
+      if (body.stato && body.stato !== vecchio.stato) {
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (${guard.membro.id}, 'membro', ${id}, 'cambio_stato',
+                  ${sql.json({ stato_vecchio: vecchio.stato, stato_nuovo: body.stato })})
+        `;
+      }
+      if (
+        body.ruoli &&
+        JSON.stringify([...body.ruoli].sort()) !==
+          JSON.stringify([...vecchio.ruoli].sort())
+      ) {
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (${guard.membro.id}, 'membro', ${id}, 'ruoli_aggiornati',
+                  ${sql.json({ ruoli_vecchi: vecchio.ruoli, ruoli_nuovi: body.ruoli })})
+        `;
+      }
+      return vecchio;
+    });
+
+    if (!esito) {
+      return c.json(
+        { ok: false, error: "membro non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    return c.json({ ok: true, id }, 200, corsHeadersConsole(origin));
+  } catch (err) {
+    console.error("patch membro error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,

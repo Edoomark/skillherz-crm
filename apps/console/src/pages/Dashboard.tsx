@@ -6,13 +6,15 @@ import { SchedaContatto } from "./SchedaContatto";
 import { Moduli } from "./Moduli";
 import { DettaglioModulo } from "./DettaglioModulo";
 import { Policy } from "./Policy";
+import { Membri } from "./Membri";
 
 type Vista =
   | { tipo: "contatti" }
   | { tipo: "contatto"; id: string }
   | { tipo: "moduli" }
   | { tipo: "modulo"; id: string }
-  | { tipo: "policy" };
+  | { tipo: "policy" }
+  | { tipo: "membri" };
 
 export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
   const [vista, setVista] = useState<Vista>({ tipo: "contatti" });
@@ -62,6 +64,17 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
           >
             Policy
           </button>
+          <button
+            onClick={() => setVista({ tipo: "membri" })}
+            className={
+              "text-sm px-2 py-1 rounded " +
+              (vista.tipo === "membri"
+                ? "bg-slate-900 text-white"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Membri
+          </button>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
@@ -106,6 +119,7 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
             />
           )}
           {vista.tipo === "policy" && <Policy />}
+          {vista.tipo === "membri" && <Membri me={membro} />}
         </div>
       </main>
     </div>

@@ -1151,6 +1151,198 @@ describe("GET /v1/siti e GET /v1/moduli/:id (console)", () => {
   });
 });
 
+describe("membri console (gestione + onboarding automatico)", () => {
+  it("POST /v1/membri crea membro con user_id null (onboarding)", async () => {
+    const m = await creaMembro({ email: "mg1@example.com" });
+    try {
+      const nuovaEmail = "nuovo-" + runId() + "@example.com";
+      const r = await app.request(
+        "/v1/membri",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            email: nuovaEmail,
+            nome: "Nuovo Membro",
+            ruoli: ["marketing"],
+          }),
+        },
+        env,
+      );
+      expect(r.status).toBe(201);
+      const [row] = await sql<{ user_id: string | null }[]>`
+        select user_id from crm.membri where email = ${nuovaEmail.toLowerCase()}
+      `;
+      expect(row!.user_id).toBeNull();
+      await sql`delete from crm.membri where email = ${nuovaEmail.toLowerCase()}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/me associa user_id al primo accesso (lookup2 via email)", async () => {
+    // Simulo l'admin che inserisce un membro con email ma senza user_id
+    const nuovaEmail = "onboard-" + runId() + "@example.com";
+    await sql`
+      insert into crm.membri (user_id, email, nome, ruoli, stato)
+      values (null, ${nuovaEmail}, 'Onboarder', ARRAY['sviluppo'], 'attivo')
+    `;
+    try {
+      // Un utente auth con quella email arriva per la prima volta.
+      // Il JWT contiene sub (nuovo) + email.
+      const userId = crypto.randomUUID();
+      const token = await sign(
+        {
+          sub: userId,
+          email: nuovaEmail,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+        SUPABASE_JWT_SECRET,
+        "HS256",
+      );
+      const r = await app.request(
+        "/v1/me",
+        { headers: { Authorization: "Bearer " + token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+
+      // Dopo la prima /v1/me, user_id dev'essere stato associato
+      const [row] = await sql<{ user_id: string }[]>`
+        select user_id from crm.membri where email = ${nuovaEmail}
+      `;
+      expect(row!.user_id).toBe(userId);
+    } finally {
+      await sql`delete from crm.membri where email = ${nuovaEmail}`;
+    }
+  });
+
+  it("POST /v1/membri email duplicata → 409", async () => {
+    const m = await creaMembro({ email: "mg2@example.com" });
+    try {
+      const dup = "dup-" + runId() + "@example.com";
+      await sql`
+        insert into crm.membri (email, ruoli, stato)
+        values (${dup}, ARRAY[]::text[], 'attivo')
+      `;
+      const r = await app.request(
+        "/v1/membri",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ email: dup, ruoli: [] }),
+        },
+        env,
+      );
+      expect(r.status).toBe(409);
+      await sql`delete from crm.membri where email = ${dup}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("PATCH /v1/membri/:id auto-sospensione → 409", async () => {
+    const m = await creaMembro({ email: "mg3@example.com" });
+    try {
+      // guard.membro.id e' l'id interno; dobbiamo recuperarlo
+      const [row] = await sql<{ id: string }[]>`
+        select id from crm.membri where user_id = ${m.user_id}
+      `;
+      const r = await app.request(
+        "/v1/membri/" + row!.id,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ stato: "sospeso" }),
+        },
+        env,
+      );
+      expect(r.status).toBe(409);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("PATCH /v1/membri/:id altro membro: sospendi e riattiva", async () => {
+    const admin = await creaMembro({ email: "mg4-admin@example.com" });
+    const altro = await creaMembro({ email: "mg4-altro@example.com" });
+    try {
+      const [row] = await sql<{ id: string }[]>`
+        select id from crm.membri where user_id = ${altro.user_id}
+      `;
+      const r1 = await app.request(
+        "/v1/membri/" + row!.id,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + admin.token,
+          },
+          body: JSON.stringify({ stato: "sospeso" }),
+        },
+        env,
+      );
+      expect(r1.status).toBe(200);
+      const r2 = await app.request(
+        "/v1/membri/" + row!.id,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + admin.token,
+          },
+          body: JSON.stringify({ stato: "attivo" }),
+        },
+        env,
+      );
+      expect(r2.status).toBe(200);
+    } finally {
+      await cleanupMembro(admin.user_id);
+      await cleanupMembro(altro.user_id);
+    }
+  });
+
+  it("GET /v1/membri ritorna la lista con onboarding_pending", async () => {
+    const m = await creaMembro({ email: "mg5@example.com" });
+    const pending = "pending-" + runId() + "@example.com";
+    await sql`
+      insert into crm.membri (email, ruoli, stato)
+      values (${pending}, ARRAY['sviluppo'], 'attivo')
+    `;
+    try {
+      const r = await app.request(
+        "/v1/membri",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        membri: Array<{
+          email: string;
+          onboarding_pending: boolean;
+        }>;
+      };
+      const p = j.membri.find((x) => x.email === pending);
+      expect(p).toBeDefined();
+      expect(p!.onboarding_pending).toBe(true);
+      const me = j.membri.find((x) => x.email === m.email);
+      expect(me!.onboarding_pending).toBe(false);
+    } finally {
+      await sql`delete from crm.membri where email = ${pending}`;
+      await cleanupMembro(m.user_id);
+    }
+  });
+});
+
 describe("policy privacy (D5)", () => {
   it("POST /v1/policies crea bozza, poi pubblicata, GET pubblico ritorna l'ultima pubblicata", async () => {
     const m = await creaMembro({ email: "pol1@example.com" });

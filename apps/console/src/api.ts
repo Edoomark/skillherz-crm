@@ -245,3 +245,16 @@ export type PolicyVersione = {
 };
 
 export type RispostaPolicies = { ok: true; versioni: PolicyVersione[] };
+
+export type MembroRow = {
+  id: string;
+  user_id: string | null;
+  email: string;
+  nome: string | null;
+  ruoli: string[];
+  stato: "attivo" | "sospeso" | "rimosso";
+  creato_il: string;
+  onboarding_pending: boolean;
+};
+
+export type RispostaMembri = { ok: true; membri: MembroRow[] };
