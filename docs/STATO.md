@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
-**Ultimo commit tecnico:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
+**Ultimo commit:** `4b1b4ef feat(api): flusso consenso minori (POST /v1/submit + /v1/consenso/:token)`
+**Ultimo commit tecnico:** `4b1b4ef feat(api): flusso consenso minori (POST /v1/submit + /v1/consenso/:token)`
 **Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
@@ -24,12 +24,13 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 - `orientamento`   → `pub_test_1e18dfee262b56e1cbfd86b3e3b56489` (`v1-orient-20261026`)
 - `imprese`        → `pub_test_d41d8cd98f00b204e9800998ecf8427e` (`v1-imprese-20261026`)
 - `talentmatching` → `pub_test_098f6bcd4621d373cade4e832627b4f6` (`v1-talentmatching-20261026`)
+- `studenti`       → `pub_test_5ebe2294ecd0e0f08eab7690d2a6ee69` (`v1-studenti-20261026`, richiede_maggiore_14)
 
 ## Cosa e' pronto
 
 - Schema `crm` completo (**7 tabelle**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`) + vincoli + 12 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), **Vitest 9/9** verde (integrazione contro Supabase locale)
+- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /health`. Validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori con generazione token UUID monouso). **Vitest 21/21** verde (integrazione contro Supabase locale, flusso minori end-to-end)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
@@ -37,7 +38,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- (nessun task tecnico sbloccato: le prossime Fasi 3 e 6 dipendono dalle `DOMANDE-APERTE.md`)
+- Fase 5 locale: resta da fare l'integrazione mail (Resend) e il cron di scadenza. Entrambi dipendono da deploy / configurazione produzione (D1, D7, D8): bloccati finche' non si chiudono le domande.
 - Residuo in DB locale: modulo scollegato `studenti_smoke` lasciato da uno smoke test (non interferisce con seed/test; sparisce al prossimo `pnpm db:reset`)
 
 ## Blocchi attivi

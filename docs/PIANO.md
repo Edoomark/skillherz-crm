@@ -64,12 +64,13 @@ Chiude quando: 3 landing (senza minori) girano stabili con la convivenza.
 
 Il pezzo piu' delicato dell'intero progetto.
 
-- ✅ Migrazione `crm.consensi_minori` (anticipata in Fase 2):
-  `id, invio_id FK, token UUID unique monouso, email_genitore, esito, scadenza_il (+30gg), risposto_il, ip_risposta`, + trigger di coerenza e propagazione stato invio — commit `60e39db`
-- ⬜ Endpoint `POST /v1/consenso/:token` con `{scelta: "conferma"|"rifiuta"}`
-- ⬜ Mail al genitore via Resend (`edoolearning.com` come mittente)
-- ⬜ Riuso della pagina `/studenti/consenso` del repo landing (gia' esiste, chiama lo stesso endpoint; va solo rediretta al CRM)
-- ⬜ Cron settimanale (`crm.cron.gg_30_minori`): soft delete + nullify PII invii minori > 30gg senza risposta
+- ✅ Migrazione `crm.consensi_minori` (anticipata): `id, invio_id FK, token UUID unique monouso, email_genitore, esito, scadenza_il (+30gg), risposto_il, ip_risposta`, + trigger di coerenza e propagazione stato invio — commit `60e39db`
+- ✅ `/v1/submit` genera il token UUID nella transazione dell'invio minore; honeypot/antispam skippa il flusso minori — commit `4b1b4ef`
+- ✅ `GET /v1/consenso/:token` (metadati) + `POST /v1/consenso/:token` con `{scelta: "conferma"|"rifiuta"}`, 404/409/410 su token non trovato/gia' usato/scaduto — commit `4b1b4ef`
+- ✅ Seed del modulo `studenti` con `richiede_maggiore_14=true` e chiave stabile — commit `4b1b4ef`
+- ⬜ 🛑 Mail al genitore via Resend (`edoolearning.com` come mittente) — richiede chiave Resend prod (D8-adjacent) e dominio verificato
+- ⬜ Riuso della pagina `/studenti/consenso` del repo landing (chiama lo stesso endpoint; va solo rediretta al CRM — richiede deploy, D2)
+- ⬜ 🛑 Cron settimanale (`crm.cron.gg_30_minori`): soft delete + nullify PII invii minori > 30gg senza risposta (richiede deploy, D1/D7)
 - ⬜ `crm.promemoria` + logica di invio solleciti (CONTESTO sez. 5)
 - ⬜ Modifica `studenti/index.html`
 
