@@ -5,14 +5,15 @@
 
 ## Priorita' 1 — prossimo commit
 
-- [ ] Scaffolding `apps/console` (React 18 + Vite + Tailwind + shadcn/ui + TanStack + RHF/Zod) — layout vuoto con login Supabase Auth
-- [ ] Endpoint API `GET /v1/me`: ritorna il membro autorizzato (join auth + `crm.membri`) oppure 403 — base del gating console
+- [ ] Endpoint `GET /v1/invii`: lista paginata (filtri stato, sito, modulo, data) + autorizzazione via JWT
+- [ ] Vista tabella contatti nella console con TanStack Table + filtri base
+- [ ] Scheda contatto (edit `stato` + `note`) via `PATCH /v1/invii/:id`
 
 ## Priorita' 2
 
-- [ ] Vista tabella contatti nella console (lista + filtri base)
-- [ ] Scheda contatto (edit `stato` + `note`)
-- [ ] Nuovo ruolo DB `crm_console` + migrazione corrispondente
+- [ ] Nuovo ruolo DB `crm_console` + migrazione: SELECT su tutto `crm`, UPDATE su `invii.stato` + `invii.note` + `membri`
+- [ ] Policy "riservato" lato API: PII dei minori in attesa consenso nascoste alla console
+- [ ] `crm.eventi` (audit chi ha fatto cosa quando)
 - [ ] Logica mail al genitore (Resend) con stub locale (console.log) + segnalibro per prod
 
 ## Da chiarire con l'utente (per sbloccare Fase 3+)
@@ -21,6 +22,7 @@ Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
 
 ## Fatto di recente (ultime 5 righe spuntate)
 
+- [x] Scaffolding `apps/console` (React+Vite+Tailwind+TanStack Query, Login/AccessoNegato/Dashboard) + endpoint `GET /v1/me` con validazione JWT Supabase — commit `dcaa3bb` (2026-10-26)
 - [x] Chiuse D1 (tool migrazioni `scripts/migrate.ts`), D2 (`.workers.dev`), D3 (`crm.membri` + Supabase Auth), D5 (opzione A), D7 (Workers Git Integration). Migrazione `crm.membri` applicata — commit `02029ce` (2026-10-26)
 - [x] CORS su /v1/consenso + `scripts/scadenza-consensi.ts` (equivalente locale del cron Fase 5) + log decisioni emerse — commit `caeb309` (2026-10-26)
 - [x] Snippet landing /studenti + guida end-to-end `flusso-minori.md` — commit `e4be9d3` (2026-10-26)

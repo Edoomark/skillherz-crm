@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `02029ce feat: tool migrazioni custom (D1) + migrazione crm.membri (D3)`
-**Ultimo commit tecnico:** `02029ce feat: tool migrazioni custom (D1) + migrazione crm.membri (D3)`
+**Ultimo commit:** `dcaa3bb feat(console,api): scaffolding apps/console + GET /v1/me per Fase 6`
+**Ultimo commit tecnico:** `dcaa3bb feat(console,api): scaffolding apps/console + GET /v1/me per Fase 6`
 **Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
@@ -18,7 +18,8 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 | Postgres | `127.0.0.1:54532` | utente `postgres` / `postgres` (admin), ruolo app `crm_api` / `crm_api_locale` |
 | Supabase Studio | http://127.0.0.1:54533 | schema `crm` → 6 tabelle |
 | Mailpit (SMTP test) | http://127.0.0.1:54534 | non usato nella Fase 2 |
-| Worker CRM | http://localhost:8787 | wrangler dev, port 8787 |
+| Worker CRM | http://localhost:8787 | wrangler dev, port 8787 (richiede `SUPABASE_JWT_SECRET` in .dev.vars) |
+| Console | http://localhost:5173 | `pnpm dev:console` (proxy /v1 → 8787) |
 
 **Chiavi test seedate in locale** (via `pnpm seed:dev`, stabili tra reset):
 - `orientamento`   → `pub_test_1e18dfee262b56e1cbfd86b3e3b56489` (`v1-orient-20261026`)
@@ -30,7 +31,8 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 - Schema `crm` completo (**8 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`) + `schema_migrations` del tool + vincoli + 13 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /health`. Validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori con generazione token UUID monouso). **Vitest 21/21** verde (integrazione contro Supabase locale, flusso minori end-to-end)
+- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /v1/me`, `GET /health`. Validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori con generazione token UUID monouso; `/v1/me` valida JWT Supabase HS256 e cerca `crm.membri`). **Vitest 21/21** verde
+- `apps/console`: React 18 + Vite + Tailwind + TanStack Query. Login/AccessoNegato/Dashboard, flusso Supabase Auth → `/v1/me` → gate console. Build 415KB (117KB gz)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
@@ -38,8 +40,8 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Fase 3 pilota: deploy del Worker CRM su `*.workers.dev`, migrazione prod via `pnpm migrate:up`, aggiornamento landing orientamento con doppia fetch (richiede azioni utente D6 ripristino DB + D8 password crm_api + collegamento repo a Cloudflare Workers).
-- Fase 6 console: scaffolding `apps/console` (React + Vite + Tailwind + shadcn/ui + TanStack + RHF/Zod) con login Supabase Auth + filtro `crm.membri`.
+- Fase 6 console (continuo): vista lista contatti (`crm.invii` + filtri) con TanStack Table, scheda contatto per edit `stato`+`note`, ruolo DB `crm_console` dedicato
+- Fase 3 pilota: deploy del Worker CRM su `*.workers.dev`, migrazione prod via `pnpm migrate:up`, aggiornamento landing orientamento con doppia fetch (richiede azioni utente D6 ripristino DB + D8 password crm_api + collegamento repo a Cloudflare Workers)
 - Residuo in DB locale: modulo scollegato `studenti_smoke` (sparisce al prossimo `pnpm db:reset`)
 
 ## Blocchi attivi
