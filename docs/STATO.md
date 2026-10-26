@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `6aed2b9 docs: governance progetto (regole, piano, stato, decisioni, riferimento)`
-**Ultimo commit tecnico:** `4b6dc77 feat(api): endpoint POST /v1/submit e schema Zod condiviso`
+**Ultimo commit:** `9a57ed2 feat(sdk): inviaForm fire-and-forget + snippet landing`
+**Ultimo commit tecnico:** `9a57ed2 feat(sdk): inviaForm fire-and-forget + snippet landing`
 **Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
 
 ## Dev stack locale
@@ -29,12 +29,13 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 - Ruolo `crm_api` con accesso solo a schema `crm`
 - `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), smoke test 8/8 verde
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`
-- `packages/sdk`: solo stub, da scrivere
+- `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
+- `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure
 
 ## In corso (prossimo commit)
 
-- `packages/sdk/src/index.ts` → funzione `inviaForm(payload, opts)` riusabile
-- Primo test Vitest minimale sui campi che vale la pena coprire
+- Vitest in `packages/schemi` (parse consensi `si/sì/no/""`, `separaDatiSpecifici`)
+- Vitest in `apps/api` contro Supabase locale (submit valido / honeypot / versione sbagliata)
 
 ## Blocchi attivi
 
