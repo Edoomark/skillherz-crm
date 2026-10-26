@@ -11,7 +11,13 @@
 //   GET   /v1/invii/:id/eventi     — timeline audit di un invio
 //   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
 //   GET   /v1/siti                 — elenco siti con moduli (console)
+//   POST  /v1/siti                 — crea un nuovo sito (console)
+//   POST  /v1/siti/:id/moduli      — crea un nuovo modulo per un sito (console)
 //   GET   /v1/moduli/:id           — dettaglio modulo: versioni + chiavi (console)
+//   POST  /v1/moduli/:id/versioni  — crea una nuova versione (bozza o pubblicabile)
+//   POST  /v1/moduli/:id/pubblica  — rende attiva una versione specifica (approvatore per minori)
+//   POST  /v1/moduli/:id/chiavi    — genera una nuova chiave `pub_<test|live>_...`
+//   PATCH /v1/chiavi/:id           — aggiorna domini_ammessi o revoca
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
@@ -1533,6 +1539,479 @@ app.get("/v1/moduli/:id", async (c) => {
     );
   } catch (err) {
     console.error("get modulo error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Console: builder — crea sito/modulo/versione, pubblica, chiavi
+// ---------------------------------------------------------------------------
+
+function genChiaveValore(ambiente: "test" | "live"): string {
+  // 32 base62. Usa crypto.getRandomValues (standard Workers + Node 20+).
+  const alfabeto =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const buf = new Uint8Array(32);
+  crypto.getRandomValues(buf);
+  let out = "";
+  for (const b of buf) out += alfabeto[b % alfabeto.length];
+  return "pub_" + ambiente + "_" + out;
+}
+
+async function logEvento(
+  sql: postgres.Sql,
+  membroId: string,
+  entitaTipo: string,
+  entitaId: string,
+  azione: string,
+  dati: Record<string, unknown>,
+): Promise<void> {
+  await sql`
+    insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+    values (${membroId}, ${entitaTipo}, ${entitaId}, ${azione}, ${sql.json(dati as never)})
+  `;
+}
+
+app.post("/v1/siti", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const body = (await c.req.json().catch(() => null)) as {
+      cliente_id?: string;
+      nome?: string;
+      scopo?: string;
+      stato?: string;
+      dominio_test?: string;
+      dominio_live?: string;
+    } | null;
+    if (!body || !body.cliente_id || !body.nome) {
+      return c.json(
+        { ok: false, error: "cliente_id e nome obbligatori" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const [sito] = await sql<{ id: string }[]>`
+      insert into crm.siti (cliente_id, nome, scopo, stato, dominio_test, dominio_live)
+      values (
+        ${body.cliente_id}, ${body.nome},
+        ${body.scopo ?? null},
+        ${body.stato ?? "bozza"},
+        ${body.dominio_test ?? null},
+        ${body.dominio_live ?? null}
+      )
+      returning id
+    `;
+    await logEvento(sql, guard.membro.id, "sito", sito!.id, "creato", {
+      nome: body.nome,
+    });
+    return c.json(
+      { ok: true, id: sito!.id },
+      201,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("post sito error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/siti/:id/moduli", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const sitoId = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      nome?: string;
+      descrizione?: string;
+    } | null;
+    if (!body || !body.nome) {
+      return c.json(
+        { ok: false, error: "nome obbligatorio" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    try {
+      const [modulo] = await sql<{ id: string }[]>`
+        insert into crm.moduli (sito_id, nome, descrizione, stato)
+        values (${sitoId}, ${body.nome}, ${body.descrizione ?? null}, 'bozza')
+        returning id
+      `;
+      await logEvento(sql, guard.membro.id, "modulo", modulo!.id, "creato", {
+        nome: body.nome,
+        sito_id: sitoId,
+      });
+      return c.json(
+        { ok: true, id: modulo!.id },
+        201,
+        corsHeadersConsole(origin),
+      );
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      if (code === "23505") {
+        return c.json(
+          { ok: false, error: "esiste gia' un modulo con questo nome nel sito" },
+          409,
+          corsHeadersConsole(origin),
+        );
+      }
+      throw err;
+    }
+  } catch (err) {
+    console.error("post modulo error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/moduli/:id/versioni", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const moduloId = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      campi?: unknown;
+      consenso_privacy_testo?: string;
+      consenso_privacy_versione?: string;
+      consenso_marketing_testo?: string;
+      consenso_marketing_versione?: string;
+      richiede_maggiore_14?: boolean;
+    } | null;
+    if (
+      !body ||
+      !Array.isArray(body.campi) ||
+      !body.consenso_privacy_testo ||
+      !body.consenso_privacy_versione
+    ) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "campi (array), consenso_privacy_testo, consenso_privacy_versione obbligatori",
+        },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const nuovaVersione = await sql.begin(async (tx) => {
+      const [max] = await tx<{ max: number | null }[]>`
+        select max(numero) as max from crm.moduli_versioni where modulo_id = ${moduloId}
+      `;
+      const prossimo = (max!.max ?? 0) + 1;
+      const [v] = await tx<{ id: string; numero: number }[]>`
+        insert into crm.moduli_versioni (
+          modulo_id, numero, campi,
+          consenso_privacy_testo, consenso_privacy_versione,
+          consenso_marketing_testo, consenso_marketing_versione,
+          richiede_maggiore_14, pubblicata_il
+        ) values (
+          ${moduloId}, ${prossimo}, ${sql.json(body.campi as never)},
+          ${body.consenso_privacy_testo!}, ${body.consenso_privacy_versione!},
+          ${body.consenso_marketing_testo ?? null},
+          ${body.consenso_marketing_versione ?? null},
+          ${body.richiede_maggiore_14 ?? false}, null
+        )
+        returning id, numero
+      `;
+      await tx`
+        insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+        values (${guard.membro.id}, 'versione', ${v!.id}, 'creata',
+                ${sql.json({ modulo_id: moduloId, numero: prossimo })})
+      `;
+      return v!;
+    });
+    return c.json(
+      { ok: true, id: nuovaVersione.id, numero: nuovaVersione.numero },
+      201,
+      corsHeadersConsole(origin),
+    );
+  } catch (err: unknown) {
+    const code = (err as { code?: string }).code;
+    if (code === "23503") {
+      return c.json(
+        { ok: false, error: "modulo non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    console.error("post versione error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/moduli/:id/pubblica", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const moduloId = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      versione_id?: string;
+    } | null;
+    if (!body || !body.versione_id) {
+      return c.json(
+        { ok: false, error: "versione_id obbligatorio" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const [versione] = await sql<
+      { id: string; modulo_id: string; richiede_maggiore_14: boolean }[]
+    >`
+      select id, modulo_id, richiede_maggiore_14
+      from crm.moduli_versioni
+      where id = ${body.versione_id}
+    `;
+    if (!versione || versione.modulo_id !== moduloId) {
+      return c.json(
+        { ok: false, error: "versione non appartiene al modulo" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (
+      versione.richiede_maggiore_14 &&
+      !guard.membro.ruoli.includes("approvatore")
+    ) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "serve il ruolo 'approvatore' per pubblicare moduli con flusso minori",
+        },
+        403,
+        corsHeadersConsole(origin),
+      );
+    }
+    await sql.begin(async (tx) => {
+      await tx`
+        update crm.moduli_versioni
+        set pubblicata_il = coalesce(pubblicata_il, now())
+        where id = ${versione.id} and pubblicata_il is null
+      `;
+      await tx`
+        update crm.moduli
+        set versione_attiva_id = ${versione.id}, stato = 'pubblicato'
+        where id = ${moduloId}
+      `;
+      await tx`
+        insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+        values (${guard.membro.id}, 'modulo', ${moduloId}, 'pubblicato',
+                ${sql.json({ versione_id: versione.id })})
+      `;
+    });
+    return c.json(
+      { ok: true, id: versione.id },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("post pubblica error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/moduli/:id/chiavi", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const moduloId = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      ambiente?: string;
+      domini_ammessi?: string[];
+    } | null;
+    if (!body || (body.ambiente !== "test" && body.ambiente !== "live")) {
+      return c.json(
+        { ok: false, error: "ambiente deve essere 'test' o 'live'" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const valore = genChiaveValore(body.ambiente);
+    try {
+      const [chiave] = await sql<{ id: string }[]>`
+        insert into crm.chiavi (modulo_id, ambiente, valore, domini_ammessi, stato)
+        values (${moduloId}, ${body.ambiente}, ${valore},
+                ${body.domini_ammessi ?? []}, 'attiva')
+        returning id
+      `;
+      await logEvento(sql, guard.membro.id, "chiave", chiave!.id, "creata", {
+        modulo_id: moduloId,
+        ambiente: body.ambiente,
+      });
+      return c.json(
+        { ok: true, id: chiave!.id, valore },
+        201,
+        corsHeadersConsole(origin),
+      );
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      if (code === "23503") {
+        return c.json(
+          { ok: false, error: "modulo non trovato" },
+          404,
+          corsHeadersConsole(origin),
+        );
+      }
+      throw err;
+    }
+  } catch (err) {
+    console.error("post chiave error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.patch("/v1/chiavi/:id", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      domini_ammessi?: string[];
+      revoca?: boolean;
+      motivo_revoca?: string;
+    } | null;
+    if (!body) {
+      return c.json(
+        { ok: false, error: "payload non JSON" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const esito = await sql.begin(async (tx) => {
+      const [vecchio] = await tx<{ stato: string; modulo_id: string }[]>`
+        select stato, modulo_id from crm.chiavi where id = ${id}
+      `;
+      if (!vecchio) return null;
+      let aggiornato = false;
+      if (body.revoca === true && vecchio.stato !== "revocata") {
+        await tx`
+          update crm.chiavi
+          set stato='revocata', revocata_il=now(), motivo_revoca=${body.motivo_revoca ?? null}
+          where id = ${id}
+        `;
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (${guard.membro.id}, 'chiave', ${id}, 'revocata',
+                  ${sql.json({ motivo: body.motivo_revoca ?? null })})
+        `;
+        aggiornato = true;
+      }
+      if (body.domini_ammessi !== undefined) {
+        await tx`
+          update crm.chiavi set domini_ammessi = ${body.domini_ammessi!} where id = ${id}
+        `;
+        await tx`
+          insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+          values (${guard.membro.id}, 'chiave', ${id}, 'domini_aggiornati',
+                  ${sql.json({ domini_ammessi: body.domini_ammessi })})
+        `;
+        aggiornato = true;
+      }
+      return { aggiornato };
+    });
+
+    if (esito === null) {
+      return c.json(
+        { ok: false, error: "chiave non trovata" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (!esito.aggiornato) {
+      return c.json(
+        { ok: false, error: "niente da aggiornare" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    return c.json({ ok: true, id }, 200, corsHeadersConsole(origin));
+  } catch (err) {
+    console.error("patch chiave error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,

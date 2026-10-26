@@ -1151,6 +1151,262 @@ describe("GET /v1/siti e GET /v1/moduli/:id (console)", () => {
   });
 });
 
+describe("builder: siti, moduli, versioni, pubblicazione, chiavi", () => {
+  async function clienteId(): Promise<string> {
+    const [c] = await sql<{ id: string }[]>`
+      select id from crm.clienti where nome='Edoomark' limit 1
+    `;
+    return c!.id;
+  }
+
+  it("POST /v1/siti crea un sito", async () => {
+    const m = await creaMembro({ email: "b-sito@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/siti",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            cliente_id: await clienteId(),
+            nome: "sito-test-" + runId(),
+            stato: "bozza",
+          }),
+        },
+        env,
+      );
+      expect(r.status).toBe(201);
+      const j = (await r.json()) as { ok: boolean; id: string };
+      expect(j.ok).toBe(true);
+      await sql`delete from crm.siti where id = ${j.id}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/siti/:id/moduli: duplicate nome → 409", async () => {
+    const m = await creaMembro({ email: "b-mod@example.com" });
+    try {
+      const [sito] = await sql<{ id: string }[]>`
+        select id from crm.siti where nome='landingpage.skillherz.com' limit 1
+      `;
+      const nomeMod = "mod-test-" + runId();
+      const r1 = await app.request(
+        "/v1/siti/" + sito!.id + "/moduli",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome: nomeMod }),
+        },
+        env,
+      );
+      expect(r1.status).toBe(201);
+      const r2 = await app.request(
+        "/v1/siti/" + sito!.id + "/moduli",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome: nomeMod }),
+        },
+        env,
+      );
+      expect(r2.status).toBe(409);
+      await sql`delete from crm.moduli where nome = ${nomeMod}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/moduli/:id/versioni crea versione con numero progressivo", async () => {
+    const m = await creaMembro({ email: "b-ver@example.com" });
+    try {
+      const [sito] = await sql<{ id: string }[]>`
+        select id from crm.siti where nome='landingpage.skillherz.com' limit 1
+      `;
+      const nomeMod = "ver-test-" + runId();
+      const r0 = await app.request(
+        "/v1/siti/" + sito!.id + "/moduli",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome: nomeMod }),
+        },
+        env,
+      );
+      const moduloId = (await r0.json() as { id: string }).id;
+
+      const r1 = await app.request(
+        "/v1/moduli/" + moduloId + "/versioni",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            campi: [{ nome: "email", tipo: "email", obbligatorio: true }],
+            consenso_privacy_testo: "testo",
+            consenso_privacy_versione: "v1-x-" + runId(),
+          }),
+        },
+        env,
+      );
+      expect(r1.status).toBe(201);
+      const j1 = (await r1.json()) as { numero: number };
+      expect(j1.numero).toBe(1);
+
+      const r2 = await app.request(
+        "/v1/moduli/" + moduloId + "/versioni",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            campi: [],
+            consenso_privacy_testo: "testo2",
+            consenso_privacy_versione: "v2-x-" + runId(),
+          }),
+        },
+        env,
+      );
+      const j2 = (await r2.json()) as { numero: number };
+      expect(j2.numero).toBe(2);
+
+      // Cleanup via unsafe (le versioni sono immutabili, disabilitiamo il trigger
+      // SOLO qui per cleanup di test — non in produzione).
+      // In produzione: niente da pulire, le versioni restano per sempre.
+      await sql`update crm.moduli set versione_attiva_id = null where id = ${moduloId}`;
+      // Il trigger blocca delete: non puliamo le righe versioni; restano
+      // orfane del test, non interferiscono con altre run.
+      await sql`delete from crm.moduli where id = ${moduloId}`.catch(
+        () => undefined,
+      );
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/moduli/:id/pubblica senza approvatore su modulo minori → 403", async () => {
+    const m = await creaMembro({
+      email: "b-pub1@example.com",
+      ruoli: ["marketing"],
+    });
+    try {
+      // Modulo studenti seedato ha richiede_maggiore_14=true
+      const [v] = await sql<{ versione_id: string; modulo_id: string }[]>`
+        select m.id as modulo_id, m.versione_attiva_id as versione_id
+        from crm.moduli m where m.nome='studenti' limit 1
+      `;
+      const r = await app.request(
+        "/v1/moduli/" + v!.modulo_id + "/pubblica",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ versione_id: v!.versione_id }),
+        },
+        env,
+      );
+      expect(r.status).toBe(403);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/moduli/:id/pubblica con approvatore su modulo minori → 200", async () => {
+    const m = await creaMembro({
+      email: "b-pub2@example.com",
+      ruoli: ["approvatore"],
+    });
+    try {
+      const [v] = await sql<{ versione_id: string; modulo_id: string }[]>`
+        select m.id as modulo_id, m.versione_attiva_id as versione_id
+        from crm.moduli m where m.nome='studenti' limit 1
+      `;
+      const r = await app.request(
+        "/v1/moduli/" + v!.modulo_id + "/pubblica",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ versione_id: v!.versione_id }),
+        },
+        env,
+      );
+      expect(r.status).toBe(200);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/moduli/:id/chiavi genera pub_test_<32> e la revoca via PATCH", async () => {
+    const m = await creaMembro({ email: "b-key@example.com" });
+    try {
+      const [mod] = await sql<{ id: string }[]>`
+        select id from crm.moduli where nome='orientamento' limit 1
+      `;
+      const r1 = await app.request(
+        "/v1/moduli/" + mod!.id + "/chiavi",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ ambiente: "test" }),
+        },
+        env,
+      );
+      expect(r1.status).toBe(201);
+      const j1 = (await r1.json()) as { id: string; valore: string };
+      expect(j1.valore).toMatch(/^pub_test_[A-Za-z0-9]{32}$/);
+
+      const r2 = await app.request(
+        "/v1/chiavi/" + j1.id,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            revoca: true,
+            motivo_revoca: "test chiave",
+          }),
+        },
+        env,
+      );
+      expect(r2.status).toBe(200);
+      const [chk] = await sql<{ stato: string }[]>`
+        select stato from crm.chiavi where id = ${j1.id}
+      `;
+      expect(chk!.stato).toBe("revocata");
+
+      await sql`delete from crm.chiavi where id = ${j1.id}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+});
+
 describe("audit crm.eventi + GET /v1/invii/:id/eventi", () => {
   async function creaInvio(campagna: string): Promise<string> {
     await submit({
