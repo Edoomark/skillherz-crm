@@ -39,15 +39,17 @@ Chiusa il 2026-10-26.
 - ✅ `scripts/seed-dev.ts` + `pnpm seed:dev`: 3 moduli con chiavi test stabili — commit `4bf0a8e`
 - ✅ Anticipata: migrazione `crm.consensi_minori` + trigger di coerenza (schema Fase 5 pronto) — commit `60e39db`
 
-## Fase 3 — Pilota orientamento in produzione 🛑
+## Fase 3 — Pilota orientamento in produzione 🚧
 
-Bloccata da D1, D2, D5, D6 (vedi `DOMANDE-APERTE.md`).
+D1, D2, D5, D7 chiuse (vedi DECISIONI). Residui operativi: D6 (ripristino provato — azione utente), D8 (password `crm_api` prod — azione utente al momento del deploy).
 
-Quando sbloccata:
-- ⬜ Decidere e implementare lo strumento di migrazione proprio (D1)
-- ⬜ Deploy Worker CRM in produzione via GitHub Actions
-- ⬜ Configurare dominio del Worker (D2)
-- ⬜ Seed produzione: cliente Edoomark, sito `landingpage.skillherz.com`, modulo `orientamento`, versione v1, chiavi test + live
+- ✅ Strumento di migrazione proprio (D1): `scripts/migrate.ts` — commit `02029ce`
+- ⬜ Test ripristino DB di produzione (D6) — azione utente (vedi DOMANDE-APERTE.md)
+- ⬜ Generazione password `crm_api` prod (D8) — azione utente al deploy (vedi DOMANDE-APERTE.md)
+- ⬜ Collegare repo a Cloudflare Workers (Git Integration) + impostare secret `DATABASE_URL`
+- ⬜ Deploy Worker su `skillherz-crm-api.<account>.workers.dev` (D2)
+- ⬜ `pnpm migrate:up` contro Postgres prod (prima volta: applica tutte le migrazioni)
+- ⬜ Seed produzione: cliente Edoomark, sito, moduli, chiavi test + live
 - ⬜ Modifica `Edoomark/skillherz-landing/orientamento/index.html`: aggiungere seconda fetch verso CRM
 - ⬜ Script di confronto Sheet↔CRM giornaliero
 - ⬜ Due settimane di convivenza → se coincidenza > 99%, procedere alla fase 4
@@ -76,18 +78,18 @@ Il pezzo piu' delicato dell'intero progetto.
 
 Chiude quando: un minore puo' compilare, il genitore riceve mail, conferma o rifiuta, il flusso di cancellazione automatica funziona in locale e produzione.
 
-## Fase 6 — Console interna 🛑
+## Fase 6 — Console interna 🚧
 
-Bloccata da D3 (login).
+D3 chiusa: Supabase Auth condiviso + filtro `crm.membri`.
 
-Quando sbloccata:
+- ✅ Tabella `crm.membri` (user_id, email, ruoli[], stato) — commit `02029ce`
 - ⬜ `apps/console`: React 18 + Vite + Tailwind + shadcn/ui + TanStack Table/Query + React Hook Form + Zod (schemi condivisi gia' pronti)
-- ⬜ Login via Cloudflare Access per `@edoomark.com`
-- ⬜ Nuovo ruolo DB `crm_console` (lettura su tutto `crm`, write su `invii.stato` + `invii.note`)
+- ⬜ Login Supabase Auth: utente entra solo se esiste riga in `crm.membri` con `user_id = auth.uid()` e `stato='attivo'`
+- ⬜ Nuovo ruolo DB `crm_console` (lettura su tutto `crm`, write su `invii.stato` + `invii.note` + `crm.membri`)
 - ⬜ Vista tabella contatti (riproduce la UI del GESTIONALE CAMPAGNE attuale)
 - ⬜ Scheda contatto: campi tipizzati + `dati_specifici` + consensi + provenienza + note
 - ⬜ Policy "riservato" lato API: campi PII dei minori in attesa consenso nascosti alla console
-- ⬜ `crm.membri` + `crm.eventi` (chi ha fatto cosa, quando)
+- ⬜ `crm.eventi` (chi ha fatto cosa, quando)
 
 ## Fase 7 — Builder guidato e kit via mail
 

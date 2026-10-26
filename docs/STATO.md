@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `caeb309 feat(api,scripts): CORS su /v1/consenso + script scadenza-consensi locale`
-**Ultimo commit tecnico:** `caeb309 feat(api,scripts): CORS su /v1/consenso + script scadenza-consensi locale`
+**Ultimo commit:** `02029ce feat: tool migrazioni custom (D1) + migrazione crm.membri (D3)`
+**Ultimo commit tecnico:** `02029ce feat: tool migrazioni custom (D1) + migrazione crm.membri (D3)`
 **Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
@@ -28,7 +28,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## Cosa e' pronto
 
-- Schema `crm` completo (**7 tabelle**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`) + vincoli + 12 trigger
+- Schema `crm` completo (**8 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`) + `schema_migrations` del tool + vincoli + 13 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
 - `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /health`. Validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori con generazione token UUID monouso). **Vitest 21/21** verde (integrazione contro Supabase locale, flusso minori end-to-end)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
@@ -38,8 +38,9 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Fase 5 locale: resta solo l'integrazione mail Resend (richiede chiave + dominio verificato, Fase 5 prod). Lo script di scadenza esiste gia' in locale (`pnpm scadenza:consensi`), va cablato a Workers Cron Trigger quando ci sara' deploy.
-- Residuo in DB locale: modulo scollegato `studenti_smoke` lasciato da uno smoke test (non interferisce con seed/test; sparisce al prossimo `pnpm db:reset`)
+- Fase 3 pilota: deploy del Worker CRM su `*.workers.dev`, migrazione prod via `pnpm migrate:up`, aggiornamento landing orientamento con doppia fetch (richiede azioni utente D6 ripristino DB + D8 password crm_api + collegamento repo a Cloudflare Workers).
+- Fase 6 console: scaffolding `apps/console` (React + Vite + Tailwind + shadcn/ui + TanStack + RHF/Zod) con login Supabase Auth + filtro `crm.membri`.
+- Residuo in DB locale: modulo scollegato `studenti_smoke` (sparisce al prossimo `pnpm db:reset`)
 
 ## Blocchi attivi
 

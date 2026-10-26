@@ -5,13 +5,15 @@
 
 ## Priorita' 1 — prossimo commit
 
-(vuoto: Fasi 2 e 5-locale chiuse. Le prossime Fasi 3/6/8 sono bloccate da `DOMANDE-APERTE.md`.)
+- [ ] Scaffolding `apps/console` (React 18 + Vite + Tailwind + shadcn/ui + TanStack + RHF/Zod) — layout vuoto con login Supabase Auth
+- [ ] Endpoint API `GET /v1/me`: ritorna il membro autorizzato (join auth + `crm.membri`) oppure 403 — base del gating console
 
-## Priorita' 2 (sbloccato ma a bassa priorita')
+## Priorita' 2
 
-- [ ] Snippet per `studenti/index.html` nel repo landing (mapping campi + flusso /studenti/consenso che chiama `POST /v1/consenso/:token`)
+- [ ] Vista tabella contatti nella console (lista + filtri base)
+- [ ] Scheda contatto (edit `stato` + `note`)
+- [ ] Nuovo ruolo DB `crm_console` + migrazione corrispondente
 - [ ] Logica mail al genitore (Resend) con stub locale (console.log) + segnalibro per prod
-- [ ] Script di confronto Sheet↔CRM giornaliero (richiede accesso lettura al Sheet attuale — a monte lavoro Apps Script)
 
 ## Da chiarire con l'utente (per sbloccare Fase 3+)
 
@@ -19,6 +21,7 @@ Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
 
 ## Fatto di recente (ultime 5 righe spuntate)
 
+- [x] Chiuse D1 (tool migrazioni `scripts/migrate.ts`), D2 (`.workers.dev`), D3 (`crm.membri` + Supabase Auth), D5 (opzione A), D7 (Workers Git Integration). Migrazione `crm.membri` applicata — commit `02029ce` (2026-10-26)
 - [x] CORS su /v1/consenso + `scripts/scadenza-consensi.ts` (equivalente locale del cron Fase 5) + log decisioni emerse — commit `caeb309` (2026-10-26)
 - [x] Snippet landing /studenti + guida end-to-end `flusso-minori.md` — commit `e4be9d3` (2026-10-26)
 - [x] Flusso minori end-to-end locale: generazione token in `/v1/submit`, endpoint `GET`/`POST /v1/consenso/:token`, seed modulo `studenti` + 12 nuovi test (Vitest api 21/21) — commit `4b1b4ef` (2026-10-26)
