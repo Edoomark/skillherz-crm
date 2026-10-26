@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `f0b33e8 test: vitest in packages/schemi (14/14) e apps/api (9/9)`
-**Ultimo commit tecnico:** `f0b33e8 test: vitest in packages/schemi (14/14) e apps/api (9/9)`
+**Ultimo commit:** `4bf0a8e feat(seed): script idempotente + chiavi stabili per imprese/talentmatching`
+**Ultimo commit tecnico:** `4bf0a8e feat(seed): script idempotente + chiavi stabili per imprese/talentmatching`
 **Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
 
 ## Dev stack locale
@@ -20,8 +20,10 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 | Mailpit (SMTP test) | http://127.0.0.1:54534 | non usato nella Fase 2 |
 | Worker CRM | http://localhost:8787 | wrangler dev, port 8787 |
 
-**Chiave test seedata in locale:** `pub_test_1e18dfee262b56e1cbfd86b3e3b56489`
-**Modulo associato:** `orientamento` (versione 1, `consenso_privacy_versione = v1-orient-20261026`)
+**Chiavi test seedate in locale** (via `pnpm seed:dev`, stabili tra reset):
+- `orientamento`   → `pub_test_1e18dfee262b56e1cbfd86b3e3b56489` (`v1-orient-20261026`)
+- `imprese`        → `pub_test_d41d8cd98f00b204e9800998ecf8427e` (`v1-imprese-20261026`)
+- `talentmatching` → `pub_test_098f6bcd4621d373cade4e832627b4f6` (`v1-talentmatching-20261026`)
 
 ## Cosa e' pronto
 
@@ -30,11 +32,12 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 - `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), **Vitest 9/9** verde (integrazione contro Supabase locale)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
-- `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure
+- `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
+- `scripts/seed-dev.ts` + `pnpm seed:dev`: dev stack riproducibile in un comando (3 moduli, 3 chiavi test stabili)
 
 ## In corso (prossimo commit)
 
-- Priorita' 2 e 3 del TODO: snippet pronti per `imprese/index.html` e `talentmatching/index.html`, `scripts/seed-dev.ts`, prima migrazione `crm.consensi_minori`.
+- Prima migrazione per Fase 5: struttura `crm.consensi_minori` (anche se la Fase 5 e' lontana, lo schema lo progettiamo con calma qui finche' non blocca)
 
 ## Blocchi attivi
 
