@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiGet,
   apiPatch,
-  type RispostaListaInvii,
-  type RigaInvio,
+  type ConsensoMinore,
+  type InvioDettaglio,
+  type RispostaDettaglioInvio,
   type StatoInvio,
 } from "../api";
 
@@ -24,14 +25,10 @@ type Props = {
 export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
   const qc = useQueryClient();
 
-  // Riusiamo il GET lista con un filtro per prendere l'unica riga che ci serve.
-  // Quando ci sara' un endpoint `GET /v1/invii/:id` dedicato (con `dati_specifici`
-  // e consensi), si sposta qui.
   const q = useQuery({
     queryKey: ["invio", invioId],
     queryFn: async () =>
-      apiGet<RispostaListaInvii>("/v1/invii?limit=200"),
-    select: (data) => data.righe.find((r) => r.id === invioId) ?? null,
+      apiGet<RispostaDettaglioInvio>("/v1/invii/" + invioId),
   });
 
   const [stato, setStato] = useState<StatoInvio | "">("");
@@ -39,12 +36,13 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
 
   useEffect(() => {
     if (q.data) {
-      setStato(q.data.stato);
+      setStato(q.data.invio.stato);
+      setNote(q.data.invio.note ?? "");
     }
   }, [q.data]);
 
   const salva = useMutation({
-    mutationFn: async (patch: { stato?: StatoInvio; note?: string }) =>
+    mutationFn: async (patch: { stato?: StatoInvio; note?: string | null }) =>
       apiPatch<{ ok: true; id: string }>("/v1/invii/" + invioId, patch),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["invii"] });
@@ -52,28 +50,21 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
     },
   });
 
-  if (q.isLoading) return <div className="text-sm text-slate-500">Caricamento...</div>;
+  if (q.isLoading)
+    return <div className="text-sm text-slate-500">Caricamento...</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
         {q.error instanceof Error ? q.error.message : "errore"}
       </div>
     );
-  if (!q.data) {
-    return (
-      <div className="text-sm text-slate-500">
-        Contatto non trovato.{" "}
-        <button className="underline" onClick={onIndietro}>
-          Torna alla lista
-        </button>
-      </div>
-    );
-  }
+  if (!q.data) return <></>;
 
-  const r: RigaInvio = q.data;
+  const r = q.data.invio;
+  const consenso = q.data.consenso;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       <button
         onClick={onIndietro}
         className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
@@ -81,48 +72,22 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
         ← Torna alla lista
       </button>
 
-      <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">
-            {r.pii_riservate
-              ? "Contatto riservato"
-              : [r.nome, r.cognome].filter(Boolean).join(" ") || "Contatto"}
-          </h2>
-          <div className="text-sm text-slate-500">
-            {r.modulo_nome} • {r.sito_nome}
-            {r.campagna && ` • campagna ${r.campagna}`}
-          </div>
+      <IntestazioneContatto riga={r} />
+
+      {r.pii_riservate && (
+        <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+          I dati di contatto sono nascosti finche' il genitore non conferma il
+          consenso (CONTESTO sez. 2 punto 6). Puoi vedere questa riga ma non
+          modificarne lo stato dalla console.
         </div>
+      )}
 
-        {r.pii_riservate && (
-          <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-            I dati di contatto sono nascosti finche' il genitore non conferma il
-            consenso. Puoi vedere questa riga ma non modificarne lo stato.
-          </div>
-        )}
-
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-          <Campo
-            etichetta="Email"
-            valore={r.pii_riservate ? "***" : r.email || "-"}
-          />
-          <Campo
-            etichetta="Telefono"
-            valore={r.pii_riservate ? "***" : r.telefono || "-"}
-          />
-          <Campo etichetta="Ricevuto" valore={new Date(r.creato_il).toLocaleString("it-IT")} />
-          <Campo
-            etichetta="Tipo invio"
-            valore={r.prova ? "test" : "produzione"}
-          />
-          {r.maggiore_14 !== null && (
-            <Campo
-              etichetta="Maggiore di 14"
-              valore={r.maggiore_14 ? "si" : "no (minore)"}
-            />
-          )}
-        </dl>
-      </div>
+      <SezioneDati riga={r} />
+      {Object.keys(r.dati_specifici).length > 0 && (
+        <SezioneDatiSpecifici dati={r.dati_specifici} />
+      )}
+      <SezioneConsensi riga={r} consenso={consenso} />
+      <SezioneTracking riga={r} />
 
       <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
         <h3 className="font-medium">Aggiornamento</h3>
@@ -171,9 +136,11 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
         <div className="flex gap-2">
           <button
             onClick={() => {
-              const patch: { stato?: StatoInvio; note?: string } = {};
+              const patch: { stato?: StatoInvio; note?: string | null } = {};
               if (stato && stato !== r.stato) patch.stato = stato as StatoInvio;
-              if (note) patch.note = note;
+              if (note !== (r.note ?? "")) {
+                patch.note = note === "" ? null : note;
+              }
               if (Object.keys(patch).length > 0) salva.mutate(patch);
             }}
             disabled={salva.isPending || r.pii_riservate}
@@ -183,6 +150,192 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function IntestazioneContatto({
+  riga,
+}: {
+  riga: InvioDettaglio;
+}): JSX.Element {
+  const nomeMostrato = riga.pii_riservate
+    ? "Contatto riservato"
+    : [riga.nome, riga.cognome].filter(Boolean).join(" ") || "Contatto";
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h2 className="text-xl font-semibold">{nomeMostrato}</h2>
+      <div className="text-sm text-slate-500 mt-1">
+        {riga.cliente_nome} • {riga.sito_nome} • modulo{" "}
+        <strong>{riga.modulo_nome}</strong>
+        {riga.campagna && ` • campagna ${riga.campagna}`}
+        {riga.prova && (
+          <span className="ml-2 text-xs bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+            invio di test
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SezioneDati({ riga }: { riga: InvioDettaglio }): JSX.Element {
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h3 className="font-medium">Dati di contatto</h3>
+      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        <Campo
+          etichetta="Email"
+          valore={riga.pii_riservate ? "***" : riga.email || "-"}
+        />
+        <Campo
+          etichetta="Telefono"
+          valore={riga.pii_riservate ? "***" : riga.telefono || "-"}
+        />
+        <Campo
+          etichetta="Nome"
+          valore={riga.pii_riservate ? "***" : riga.nome || "-"}
+        />
+        <Campo
+          etichetta="Cognome"
+          valore={riga.pii_riservate ? "***" : riga.cognome || "-"}
+        />
+        <Campo
+          etichetta="Ricevuto"
+          valore={new Date(riga.creato_il).toLocaleString("it-IT")}
+        />
+        <Campo
+          etichetta="Aggiornato"
+          valore={new Date(riga.aggiornato_il).toLocaleString("it-IT")}
+        />
+      </dl>
+    </div>
+  );
+}
+
+function SezioneDatiSpecifici({
+  dati,
+}: {
+  dati: Record<string, unknown>;
+}): JSX.Element {
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h3 className="font-medium">Dati del modulo</h3>
+      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        {Object.entries(dati).map(([k, v]) => (
+          <Campo key={k} etichetta={k} valore={String(v ?? "-")} />
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function SezioneConsensi({
+  riga,
+  consenso,
+}: {
+  riga: InvioDettaglio;
+  consenso: ConsensoMinore | null;
+}): JSX.Element {
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h3 className="font-medium">Consensi</h3>
+      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        <Campo
+          etichetta="Privacy"
+          valore={riga.consenso_privacy ? "si" : "no"}
+        />
+        <Campo
+          etichetta="Marketing"
+          valore={
+            riga.consenso_marketing === null
+              ? "non chiesto"
+              : riga.consenso_marketing
+                ? "si"
+                : "no"
+          }
+        />
+        <Campo etichetta="Versione" valore={riga.consenso_versione} />
+        {riga.maggiore_14 !== null && (
+          <Campo
+            etichetta="Maggiore di 14"
+            valore={riga.maggiore_14 ? "si" : "no (minore)"}
+          />
+        )}
+      </dl>
+
+      {consenso && (
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <h4 className="text-sm font-medium text-slate-700">
+            Consenso del genitore
+          </h4>
+          <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+            <Campo etichetta="Esito" valore={consenso.esito} />
+            <Campo
+              etichetta="Email genitore"
+              valore={consenso.email_genitore}
+            />
+            <Campo
+              etichetta="Scadenza"
+              valore={new Date(consenso.scadenza_il).toLocaleString("it-IT")}
+            />
+            <Campo
+              etichetta="Risposto il"
+              valore={
+                consenso.risposto_il
+                  ? new Date(consenso.risposto_il).toLocaleString("it-IT")
+                  : "-"
+              }
+            />
+          </dl>
+          {consenso.scaduto && consenso.esito === "in_attesa" && (
+            <div className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+              Link scaduto. Serve rigenerarlo per ricontattare il genitore.
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SezioneTracking({ riga }: { riga: InvioDettaglio }): JSX.Element {
+  const utm = [riga.utm_source, riga.utm_medium, riga.utm_campaign].filter(
+    Boolean,
+  );
+  if (
+    utm.length === 0 &&
+    !riga.pagina &&
+    !riga.origin &&
+    riga.secondi_compilazione === null
+  ) {
+    return <></>;
+  }
+  return (
+    <div className="bg-white border border-slate-200 rounded-md p-5">
+      <h3 className="font-medium">Tracking</h3>
+      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        {riga.pagina && <Campo etichetta="Pagina" valore={riga.pagina} />}
+        {riga.origin && <Campo etichetta="Origin" valore={riga.origin} />}
+        {riga.utm_source && (
+          <Campo etichetta="UTM source" valore={riga.utm_source} />
+        )}
+        {riga.utm_medium && (
+          <Campo etichetta="UTM medium" valore={riga.utm_medium} />
+        )}
+        {riga.utm_campaign && (
+          <Campo etichetta="UTM campaign" valore={riga.utm_campaign} />
+        )}
+        {riga.secondi_compilazione !== null && (
+          <Campo
+            etichetta="Secondi di compilazione"
+            valore={String(riga.secondi_compilazione)}
+          />
+        )}
+        {riga.ip && !riga.pii_riservate && (
+          <Campo etichetta="IP" valore={riga.ip} />
+        )}
+      </dl>
     </div>
   );
 }
@@ -199,7 +352,7 @@ function Campo({
       <dt className="text-xs uppercase tracking-wide text-slate-500">
         {etichetta}
       </dt>
-      <dd className="mt-0.5 text-slate-900">{valore}</dd>
+      <dd className="mt-0.5 text-slate-900 break-words">{valore}</dd>
     </div>
   );
 }

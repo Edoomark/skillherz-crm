@@ -87,3 +87,51 @@ export type RispostaListaInvii = {
   limit: number;
   offset: number;
 };
+
+export type InvioDettaglio = {
+  id: string;
+  creato_il: string;
+  aggiornato_il: string;
+  stato: StatoInvio;
+  email: string | null;
+  nome: string | null;
+  cognome: string | null;
+  telefono: string | null;
+  campagna: string | null;
+  pagina: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  secondi_compilazione: number | null;
+  origin: string | null;
+  ip: string | null;
+  dati_specifici: Record<string, unknown>;
+  consenso_privacy: boolean;
+  consenso_marketing: boolean | null;
+  consenso_versione: string;
+  maggiore_14: boolean | null;
+  email_genitore: string | null;
+  prova: boolean;
+  note: string | null;
+  modulo_id: string;
+  modulo_nome: string;
+  sito_id: string;
+  sito_nome: string;
+  cliente_id: string;
+  cliente_nome: string;
+  pii_riservate: boolean;
+};
+
+export type ConsensoMinore = {
+  esito: "in_attesa" | "accettato" | "rifiutato" | "scaduto";
+  scadenza_il: string;
+  risposto_il: string | null;
+  email_genitore: string;
+  scaduto: boolean;
+};
+
+export type RispostaDettaglioInvio = {
+  ok: true;
+  invio: InvioDettaglio;
+  consenso: ConsensoMinore | null;
+};

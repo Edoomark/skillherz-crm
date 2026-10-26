@@ -7,6 +7,7 @@
 //   POST  /v1/consenso/:token      — scelta del genitore ({scelta: 'conferma'|'rifiuta'})
 //   GET   /v1/me                   — identita' + ruoli del membro console (JWT Supabase)
 //   GET   /v1/invii                — lista contatti per la console (filtrabile, paginata)
+//   GET   /v1/invii/:id            — scheda dettaglio con dati_specifici + consenso minore
 //   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
@@ -881,6 +882,179 @@ app.get("/v1/invii", async (c) => {
     );
   } catch (err) {
     console.error("get invii error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.get("/v1/invii/:id", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        id,
+      )
+    ) {
+      return c.json(
+        { ok: false, error: "id non valido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const [riga] = await sql<
+      {
+        id: string;
+        creato_il: Date;
+        aggiornato_il: Date;
+        stato: string;
+        email: string | null;
+        nome: string | null;
+        cognome: string | null;
+        telefono: string | null;
+        campagna: string | null;
+        pagina: string | null;
+        utm_source: string | null;
+        utm_medium: string | null;
+        utm_campaign: string | null;
+        secondi_compilazione: number | null;
+        origin: string | null;
+        ip: string | null;
+        dati_specifici: Record<string, unknown>;
+        consenso_privacy: boolean;
+        consenso_marketing: boolean | null;
+        consenso_versione: string;
+        maggiore_14: boolean | null;
+        email_genitore: string | null;
+        prova: boolean;
+        note: string | null;
+        modulo_id: string;
+        modulo_nome: string;
+        sito_id: string;
+        sito_nome: string;
+        cliente_id: string;
+        cliente_nome: string;
+      }[]
+    >`
+      select i.id, i.creato_il, i.aggiornato_il, i.stato,
+             i.email, i.nome, i.cognome, i.telefono, i.campagna, i.pagina,
+             i.utm_source, i.utm_medium, i.utm_campaign,
+             i.secondi_compilazione, i.origin, i.ip::text as ip,
+             i.dati_specifici,
+             i.consenso_privacy, i.consenso_marketing, i.consenso_versione,
+             i.maggiore_14, i.email_genitore, i.prova, i.note,
+             i.modulo_id, m.nome as modulo_nome,
+             i.sito_id,   s.nome as sito_nome,
+             s.cliente_id, cli.nome as cliente_nome
+      from crm.invii i
+      join crm.moduli  m   on m.id = i.modulo_id
+      join crm.siti    s   on s.id = i.sito_id
+      join crm.clienti cli on cli.id = s.cliente_id
+      where i.id = ${id}
+      limit 1
+    `;
+    if (!riga) {
+      return c.json(
+        { ok: false, error: "invio non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    // Consenso minore (se c'e'): la riga esiste solo per invii con maggiore_14=false.
+    let consenso:
+      | {
+          esito: string;
+          scadenza_il: string;
+          risposto_il: string | null;
+          email_genitore: string;
+          scaduto: boolean;
+        }
+      | null = null;
+    if (riga.maggiore_14 === false) {
+      const [cm] = await sql<
+        {
+          esito: string;
+          scadenza_il: Date;
+          risposto_il: Date | null;
+          email_genitore: string;
+        }[]
+      >`
+        select esito, scadenza_il, risposto_il, email_genitore
+        from crm.consensi_minori
+        where invio_id = ${riga.id} and eliminato_il is null
+        order by creato_il desc
+        limit 1
+      `;
+      if (cm) {
+        consenso = {
+          esito: cm.esito,
+          scadenza_il: cm.scadenza_il.toISOString(),
+          risposto_il: cm.risposto_il?.toISOString() ?? null,
+          email_genitore: cm.email_genitore,
+          scaduto:
+            cm.esito === "scaduto" || cm.scadenza_il.getTime() < Date.now(),
+        };
+      }
+    }
+
+    const riservato = piiRiservate(riga.maggiore_14, riga.stato);
+    const invioPublic = {
+      id: riga.id,
+      creato_il: riga.creato_il.toISOString(),
+      aggiornato_il: riga.aggiornato_il.toISOString(),
+      stato: riga.stato,
+      email: riservato ? null : riga.email,
+      nome: riservato ? null : riga.nome,
+      cognome: riservato ? null : riga.cognome,
+      telefono: riservato ? null : riga.telefono,
+      campagna: riga.campagna,
+      pagina: riga.pagina,
+      utm_source: riga.utm_source,
+      utm_medium: riga.utm_medium,
+      utm_campaign: riga.utm_campaign,
+      secondi_compilazione: riga.secondi_compilazione,
+      origin: riga.origin,
+      ip: riservato ? null : riga.ip,
+      dati_specifici: riservato ? {} : riga.dati_specifici,
+      consenso_privacy: riga.consenso_privacy,
+      consenso_marketing: riga.consenso_marketing,
+      consenso_versione: riga.consenso_versione,
+      maggiore_14: riga.maggiore_14,
+      email_genitore: riservato ? null : riga.email_genitore,
+      prova: riga.prova,
+      note: riga.note,
+      modulo_id: riga.modulo_id,
+      modulo_nome: riga.modulo_nome,
+      sito_id: riga.sito_id,
+      sito_nome: riga.sito_nome,
+      cliente_id: riga.cliente_id,
+      cliente_nome: riga.cliente_nome,
+      pii_riservate: riservato,
+    };
+
+    return c.json(
+      { ok: true, invio: invioPublic, consenso },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get invio error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,

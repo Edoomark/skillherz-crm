@@ -740,6 +740,150 @@ describe("GET /v1/invii (console)", () => {
   });
 });
 
+describe("GET /v1/invii/:id (console)", () => {
+  it("ritorna invio + dati_specifici + metadata completi", async () => {
+    const m = await creaMembro({ email: "d1@example.com" });
+    const id = runId();
+    try {
+      await submit({
+        consenso_privacy: "si",
+        consenso_versione: VERSIONE_TEST,
+        nome: "Dettaglio",
+        cognome: "Test",
+        email: "dettaglio@example.com",
+        campagna: id,
+        secondi: 15,
+        azienda: "Acme SpA",
+        ruolo: "CTO",
+      });
+      const [row] = await sql<{ id: string }[]>`
+        select id from crm.invii where campagna = ${id} limit 1
+      `;
+      const r = await app.request(
+        "/v1/invii/" + row!.id,
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        ok: boolean;
+        invio: {
+          email: string;
+          dati_specifici: Record<string, unknown>;
+          sito_nome: string;
+          cliente_nome: string;
+          pii_riservate: boolean;
+        };
+        consenso: unknown;
+      };
+      expect(j.ok).toBe(true);
+      expect(j.invio.email).toBe("dettaglio@example.com");
+      expect(j.invio.dati_specifici).toMatchObject({
+        azienda: "Acme SpA",
+        ruolo: "CTO",
+      });
+      expect(j.invio.sito_nome).toBe("landingpage.skillherz.com");
+      expect(j.invio.cliente_nome).toBe("Edoomark");
+      expect(j.invio.pii_riservate).toBe(false);
+      expect(j.consenso).toBeNull();
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("minore con consenso in attesa: dati_specifici vuoto, consenso presente", async () => {
+    const m = await creaMembro({ email: "d2@example.com" });
+    const id = runId();
+    try {
+      await app.request(
+        "/v1/submit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+            "X-CRM-Key": CHIAVE_STUDENTI,
+          },
+          body: JSON.stringify({
+            consenso_privacy: "si",
+            consenso_versione: VERSIONE_STUDENTI,
+            nome: "Minore",
+            email: "minore@example.com",
+            maggiore14: "no",
+            emailGenitore: "genitore@example.com",
+            citta: "Milano",
+            eta: "12",
+            campagna: id,
+            secondi: 15,
+          }),
+        },
+        env,
+      );
+      const [row] = await sql<{ id: string }[]>`
+        select id from crm.invii where campagna = ${id} limit 1
+      `;
+      const r = await app.request(
+        "/v1/invii/" + row!.id,
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      const j = (await r.json()) as {
+        invio: {
+          email: string | null;
+          dati_specifici: Record<string, unknown>;
+          pii_riservate: boolean;
+        };
+        consenso: { esito: string; email_genitore: string } | null;
+      };
+      expect(j.invio.pii_riservate).toBe(true);
+      expect(j.invio.email).toBeNull();
+      expect(j.invio.dati_specifici).toEqual({});
+      expect(j.consenso).not.toBeNull();
+      expect(j.consenso!.esito).toBe("in_attesa");
+      expect(j.consenso!.email_genitore).toBe("genitore@example.com");
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("id non trovato → 404", async () => {
+    const m = await creaMembro({ email: "d3@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/invii/ffffffff-ffff-4fff-8fff-ffffffffffff",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(404);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("id malformato → 400", async () => {
+    const m = await creaMembro({ email: "d4@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/invii/non-uuid",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("non autorizzato → 403", async () => {
+    const token = await jwtPer(crypto.randomUUID());
+    const r = await app.request(
+      "/v1/invii/ffffffff-ffff-4fff-8fff-ffffffffffff",
+      { headers: { Authorization: "Bearer " + token } },
+      env,
+    );
+    expect(r.status).toBe(403);
+  });
+});
+
 describe("PATCH /v1/invii/:id (console)", () => {
   async function creaInvio(campagna: string): Promise<string> {
     await submit({
