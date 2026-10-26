@@ -49,38 +49,21 @@ DATABASE_URL="postgresql://crm_api:crm_api_locale@127.0.0.1:54532/postgres"
 
 ## Seed di dati di prova
 
-Un cliente, un sito, un modulo (`orientamento`), una versione, una chiave di test:
+Un comando — idempotente, non duplica niente, puo' essere rilanciato dopo ogni `db:reset`:
 
 ```
-docker exec supabase_db_skillherz-crm psql -U postgres -d postgres -c "
-insert into crm.clienti (nome, ruolo_privacy) values ('Edoomark', 'titolare');
-insert into crm.siti (cliente_id, nome, dominio_live, stato)
-  select id, 'landingpage.skillherz.com', 'landingpage.skillherz.com', 'live'
-  from crm.clienti where nome='Edoomark';
-insert into crm.moduli (sito_id, nome, stato)
-  select id, 'orientamento', 'pubblicato'
-  from crm.siti where nome='landingpage.skillherz.com';
-insert into crm.moduli_versioni (modulo_id, numero, campi, consenso_privacy_testo, consenso_privacy_versione, pubblicata_il)
-  select id, 1, '[]'::jsonb, 'Autorizzo il trattamento...', 'v1-orient-20261026', now()
-  from crm.moduli where nome='orientamento';
-update crm.moduli set versione_attiva_id = (select id from crm.moduli_versioni limit 1) where nome='orientamento';
-insert into crm.chiavi (modulo_id, ambiente, valore, domini_ammessi)
-  select id, 'test',
-         'pub_test_' || substring(md5(random()::text) || md5(random()::text) from 1 for 32),
-         ARRAY[]::text[]
-  from crm.moduli where nome='orientamento';
-"
+pnpm seed:dev
 ```
 
-Prendi la chiave generata:
+Seeda il cliente `Edoomark`, il sito `landingpage.skillherz.com`, tre moduli (`orientamento`, `imprese`, `talentmatching`) con relative versioni di consenso e chiavi di test. A fine run stampa le chiavi, es.:
 
 ```
-docker exec supabase_db_skillherz-crm \
-  psql -U postgres -d postgres -t -A \
-  -c "select valore from crm.chiavi where ambiente='test' limit 1;"
+orientamento    pub_test_1e18dfee262b56e1cbfd86b3e3b56489  (v1-orient-20261026)
+imprese         pub_test_d41d8cd98f00b204e9800998ecf8427e  (v1-imprese-20261026)
+talentmatching  pub_test_098f6bcd4621d373cade4e832627b4f6  (v1-talentmatching-20261026)
 ```
 
-(La chiave cambia a ogni seed. Tieni a mano l'ultimo valore.)
+Le chiavi sono fisse (hardcoded nello script): non cambiano tra `db:reset` e il successivo `pnpm seed:dev`, cosi' i test di `apps/api` restano stabili. Per cambiarle: `scripts/seed-dev.ts`.
 
 ## Avvio del Worker
 
@@ -96,9 +79,9 @@ Al primo giro scarica `workerd` e `esbuild`. Dopo partono in ~2 secondi.
 # Health check
 curl http://localhost:8787/health
 
-# Submit valido (sostituisci la chiave con quella seedata)
+# Submit valido (chiave stabile seedata da `pnpm seed:dev`)
 curl -X POST http://localhost:8787/v1/submit \
-  -H "X-CRM-Key: pub_test_<quello_che_ti_ha_dato_il_seed>" \
+  -H "X-CRM-Key: pub_test_1e18dfee262b56e1cbfd86b3e3b56489" \
   -H "Content-Type: text/plain;charset=utf-8" \
   -H "Origin: https://landingpage.skillherz.com" \
   --data '{
@@ -132,7 +115,18 @@ Per **svuotare** il dev stack e ricominciare da zero:
 
 ```
 pnpm db:reset             # riapplica le migrazioni, cancella i dati
+pnpm seed:dev             # rimette su cliente/sito/moduli/chiavi di test
 ```
+
+## Comandi di sviluppo utili
+
+| Comando | Cosa fa |
+|---|---|
+| `pnpm test` | Tutti i test (schemi + sdk + api). Richiede Supabase attivo per i test api. |
+| `pnpm typecheck` | `tsc --noEmit` su tutti i workspace. |
+| `pnpm --filter @skillherz-crm/schemi test` | Solo test schemi (unit, no DB). |
+| `pnpm --filter @skillherz-crm/sdk test` | Solo test SDK (fetch mockato). |
+| `pnpm --filter @skillherz-crm/api test` | Solo test API (richiede DB e seed). |
 
 ## Problemi comuni
 

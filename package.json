@@ -12,6 +12,13 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "db:diff": "supabase db diff --local"
+    "db:diff": "supabase db diff --local",
+    "seed:dev": "tsx scripts/seed-dev.ts",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "postgres": "^3.4.4",
+    "tsx": "^4.19.0"
   }
 }

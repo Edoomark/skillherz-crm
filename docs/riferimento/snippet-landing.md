@@ -52,6 +52,66 @@ window.inviaAlCRM(dati);     // <-- aggiunta: parte prima, non attende
 // fetch esistente verso script.google.com qui, invariata.
 ```
 
+## Mapping per landing
+
+Ogni landing ha un modulo CRM dedicato, con la sua chiave e la sua `consenso_versione`. Il payload JSON e' lo stesso contratto (`SchemaPayloadInvio`): i campi noti vanno in colonne tipizzate, il resto in `dati_specifici jsonb`.
+
+Dati del dev stack (output di `pnpm seed:dev`):
+
+| Landing | Chiave `pub_test_...` | `consenso_versione` | Campi del form |
+|---|---|---|---|
+| `/orientamento` | `pub_test_1e18dfee262b56e1cbfd86b3e3b56489` | `v1-orient-20261026` | nome, cognome, email, classe, citta |
+| `/imprese` | `pub_test_d41d8cd98f00b204e9800998ecf8427e` | `v1-imprese-20261026` | nome, cognome, azienda, ruolo, email, telefono, dipendenti |
+| `/talentmatching` | `pub_test_098f6bcd4621d373cade4e832627b4f6` | `v1-talentmatching-20261026` | nome, cognome, azienda, ruolo, email, telefono, dipendenti |
+
+In produzione i valori arrivano nel kit del cliente: sostituire chiave e versione, non cambiare il resto.
+
+### /orientamento
+
+```js
+window.inviaAlCRM({
+  consenso_versione: "v1-orient-20261026",
+  nome: form.nome.value,
+  cognome: form.cognome.value,
+  email: form.email.value,
+  classe: form.classe.value,        // → dati_specifici.classe
+  citta: form.citta.value,          // → dati_specifici.citta
+  consenso_privacy: form.consenso_privacy.checked ? "si" : "no",
+  consenso_marketing: form.consenso_marketing.checked ? "si" : "no",
+  sito_web: form.sito_web.value,    // honeypot (deve essere vuoto)
+  campagna: form.dataset.campagna,
+  pagina: location.pathname,
+  utm_source: utm.source, utm_medium: utm.medium, utm_campaign: utm.campaign,
+  secondi: Math.round((Date.now() - inizioForm) / 1000),
+});
+```
+
+### /imprese e /talentmatching
+
+Stesso mapping tra le due, cambiano chiave e `consenso_versione`.
+
+```js
+window.inviaAlCRM({
+  consenso_versione: "v1-imprese-20261026",  // o "v1-talentmatching-20261026"
+  nome: form.nome.value,
+  cognome: form.cognome.value,
+  azienda: form.azienda.value,      // → dati_specifici.azienda
+  ruolo: form.ruolo.value,          // → dati_specifici.ruolo
+  email: form.email.value,
+  telefono: form.telefono.value,
+  dipendenti: form.dipendenti.value, // → dati_specifici.dipendenti
+  consenso_privacy: form.consenso_privacy.checked ? "si" : "no",
+  consenso_marketing: form.consenso_marketing.checked ? "si" : "no",
+  sito_web: form.sito_web.value,
+  campagna: form.dataset.campagna,
+  pagina: location.pathname,
+  utm_source: utm.source, utm_medium: utm.medium, utm_campaign: utm.campaign,
+  secondi: Math.round((Date.now() - inizioForm) / 1000),
+});
+```
+
+Nota: la chiave nello snippet della sezione precedente (`pub_test_1e18dfee...`) va cambiata per /imprese e /talentmatching nelle rispettive pagine. In produzione le chiavi sono `pub_live_...` e vivono una per landing nel file HTML corrispondente.
+
 ## Campo `consenso_versione`
 
 **Obbligatorio.** Identifica il testo di consenso privacy mostrato all'utente nel momento esatto dell'invio. Senza, l'API risponde `400 "versione del consenso non valida"`.
