@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `4bf0a8e feat(seed): script idempotente + chiavi stabili per imprese/talentmatching`
-**Ultimo commit tecnico:** `4bf0a8e feat(seed): script idempotente + chiavi stabili per imprese/talentmatching`
+**Ultimo commit:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
+**Ultimo commit tecnico:** `60e39db feat(db): migrazione crm.consensi_minori + trigger di coerenza`
 **Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
 
 ## Dev stack locale
@@ -27,7 +27,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## Cosa e' pronto
 
-- Schema `crm` completo (6 tabelle: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`) + vincoli + 9 trigger
+- Schema `crm` completo (**7 tabelle**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`) + vincoli + 12 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
 - `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), **Vitest 9/9** verde (integrazione contro Supabase locale)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
@@ -37,7 +37,8 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Prima migrazione per Fase 5: struttura `crm.consensi_minori` (anche se la Fase 5 e' lontana, lo schema lo progettiamo con calma qui finche' non blocca)
+- (nessun task tecnico sbloccato: le prossime Fasi 3 e 6 dipendono dalle `DOMANDE-APERTE.md`)
+- Residuo in DB locale: modulo scollegato `studenti_smoke` lasciato da uno smoke test (non interferisce con seed/test; sparisce al prossimo `pnpm db:reset`)
 
 ## Blocchi attivi
 
