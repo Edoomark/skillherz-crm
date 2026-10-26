@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `9a57ed2 feat(sdk): inviaForm fire-and-forget + snippet landing`
-**Ultimo commit tecnico:** `9a57ed2 feat(sdk): inviaForm fire-and-forget + snippet landing`
+**Ultimo commit:** `f0b33e8 test: vitest in packages/schemi (14/14) e apps/api (9/9)`
+**Ultimo commit tecnico:** `f0b33e8 test: vitest in packages/schemi (14/14) e apps/api (9/9)`
 **Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
 
 ## Dev stack locale
@@ -27,15 +27,14 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 - Schema `crm` completo (6 tabelle: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`) + vincoli + 9 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), smoke test 8/8 verde
-- `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`
+- `apps/api`: endpoint `POST /v1/submit` + `GET /health`, validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori), **Vitest 9/9** verde (integrazione contro Supabase locale)
+- `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure
 
 ## In corso (prossimo commit)
 
-- Vitest in `packages/schemi` (parse consensi `si/sì/no/""`, `separaDatiSpecifici`)
-- Vitest in `apps/api` contro Supabase locale (submit valido / honeypot / versione sbagliata)
+- Priorita' 2 e 3 del TODO: snippet pronti per `imprese/index.html` e `talentmatching/index.html`, `scripts/seed-dev.ts`, prima migrazione `crm.consensi_minori`.
 
 ## Blocchi attivi
 
