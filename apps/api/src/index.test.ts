@@ -1343,6 +1343,120 @@ describe("membri console (gestione + onboarding automatico)", () => {
   });
 });
 
+describe("kit integrazione (invio stub + storico)", () => {
+  it("POST /v1/moduli/:id/invia-kit crea riga 'simulato' + evento", async () => {
+    const m = await creaMembro({ email: "kit1@example.com" });
+    try {
+      const [mod] = await sql<{ id: string }[]>`
+        select id from crm.moduli where nome='orientamento' limit 1
+      `;
+      const r = await app.request(
+        "/v1/moduli/" + mod!.id + "/invia-kit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            email_destinatario: "dev-" + runId() + "@example.com",
+            nome_destinatario: "Dev Test",
+          }),
+        },
+        env,
+      );
+      expect(r.status).toBe(201);
+      const j = (await r.json()) as { id: string; esito: string };
+      expect(j.esito).toBe("simulato");
+
+      const [row] = await sql<
+        { esito: string; email_destinatario: string; oggetto: string }[]
+      >`
+        select esito, email_destinatario, oggetto from crm.kit_inviati where id = ${j.id}
+      `;
+      expect(row!.esito).toBe("simulato");
+      expect(row!.oggetto).toContain("orientamento");
+
+      await sql`delete from crm.kit_inviati where id = ${j.id}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/moduli/:id/kit ritorna lo storico", async () => {
+    const m = await creaMembro({ email: "kit2@example.com" });
+    try {
+      const [mod] = await sql<{ id: string }[]>`
+        select id from crm.moduli where nome='orientamento' limit 1
+      `;
+      const email1 = "dev1-" + runId() + "@example.com";
+      await app.request(
+        "/v1/moduli/" + mod!.id + "/invia-kit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ email_destinatario: email1 }),
+        },
+        env,
+      );
+      const r = await app.request(
+        "/v1/moduli/" + mod!.id + "/kit",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      const j = (await r.json()) as {
+        kit: Array<{ email_destinatario: string }>;
+      };
+      expect(j.kit.some((k) => k.email_destinatario === email1)).toBe(true);
+      await sql`delete from crm.kit_inviati where email_destinatario = ${email1}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("Modulo senza chiave test attiva → 409", async () => {
+    const m = await creaMembro({ email: "kit3@example.com" });
+    try {
+      const [sito] = await sql<{ id: string }[]>`
+        select id from crm.siti where nome='landingpage.skillherz.com' limit 1
+      `;
+      const nomeMod = "no-key-" + runId();
+      const r0 = await app.request(
+        "/v1/siti/" + sito!.id + "/moduli",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome: nomeMod }),
+        },
+        env,
+      );
+      const moduloId = (await r0.json() as { id: string }).id;
+      const r = await app.request(
+        "/v1/moduli/" + moduloId + "/invia-kit",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ email_destinatario: "x@example.com" }),
+        },
+        env,
+      );
+      expect(r.status).toBe(409);
+      await sql`delete from crm.moduli where id = ${moduloId}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+});
+
 describe("policy privacy (D5)", () => {
   it("POST /v1/policies crea bozza, poi pubblicata, GET pubblico ritorna l'ultima pubblicata", async () => {
     const m = await creaMembro({ email: "pol1@example.com" });

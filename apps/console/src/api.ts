@@ -258,3 +258,14 @@ export type MembroRow = {
 };
 
 export type RispostaMembri = { ok: true; membri: MembroRow[] };
+
+export type KitInviato = {
+  id: string;
+  email_destinatario: string;
+  nome_destinatario: string | null;
+  oggetto: string;
+  esito: "simulato" | "inviato" | "errore";
+  creato_il: string;
+};
+
+export type RispostaKit = { ok: true; kit: KitInviato[] };

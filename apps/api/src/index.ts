@@ -18,6 +18,8 @@
 //   POST  /v1/moduli/:id/pubblica  — rende attiva una versione specifica (approvatore per minori)
 //   POST  /v1/moduli/:id/chiavi    — genera una nuova chiave `pub_<test|live>_...`
 //   PATCH /v1/chiavi/:id           — aggiorna domini_ammessi o revoca
+//   POST  /v1/moduli/:id/invia-kit — invia (stub, mail in Fase 5 prod) kit integrazione
+//   GET   /v1/moduli/:id/kit       — storico invii del kit per quel modulo
 //   GET   /v1/policy/:nome         — ultima versione pubblicata di una policy (PUBBLICO)
 //   GET   /v1/policies             — tutte le versioni di tutte le policy (console)
 //   POST  /v1/policies             — nuova versione (bozza o pubblicata)
@@ -1979,6 +1981,225 @@ app.patch("/v1/chiavi/:id", async (c) => {
     return c.json({ ok: true, id }, 200, corsHeadersConsole(origin));
   } catch (err) {
     console.error("patch chiave error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Kit integrazione: invio e storico (stub mail; Resend in Fase 5 prod)
+// ---------------------------------------------------------------------------
+
+function componiCorpoKit(opts: {
+  nome_destinatario?: string;
+  modulo_nome: string;
+  sito_nome: string;
+  chiave: string;
+  consenso_versione: string;
+}): { oggetto: string; corpo: string } {
+  const saluto = opts.nome_destinatario ? `Ciao ${opts.nome_destinatario},` : "Ciao,";
+  return {
+    oggetto: `Kit integrazione CRM: modulo "${opts.modulo_nome}" (${opts.sito_nome})`,
+    corpo: [
+      saluto,
+      "",
+      `trovi qui sotto il kit per integrare il modulo "${opts.modulo_nome}" nel sito ${opts.sito_nome}.`,
+      "",
+      "Endpoint:          POST https://<api-del-crm>/v1/submit",
+      `Chiave di test:    ${opts.chiave}`,
+      `ID versione:       ${opts.consenso_versione}`,
+      "",
+      "Snippet JS: vedi docs/riferimento/snippet-landing.md.",
+      "",
+      "La chiave sopra e' sola scrittura e vive in chiaro nel codice del sito,",
+      "non e' un segreto. La chiave di produzione (pub_live_...) ti arrivera' quando",
+      "il modulo sara' testato e pronto a essere pubblicato.",
+      "",
+      "Buon lavoro,",
+      "Edoomark",
+    ].join("\n"),
+  };
+}
+
+app.post("/v1/moduli/:id/invia-kit", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const moduloId = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      email_destinatario?: string;
+      nome_destinatario?: string;
+    } | null;
+    if (!body || !body.email_destinatario) {
+      return c.json(
+        { ok: false, error: "email_destinatario obbligatorio" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    // Risolve modulo + sito + chiave test attiva + versione
+    const [info] = await sql<
+      {
+        modulo_nome: string;
+        sito_nome: string;
+        versione_id: string | null;
+        consenso_versione: string | null;
+        chiave_id: string | null;
+        chiave_valore: string | null;
+      }[]
+    >`
+      select m.nome as modulo_nome, s.nome as sito_nome,
+             v.id as versione_id, v.consenso_privacy_versione as consenso_versione,
+             k.id as chiave_id, k.valore as chiave_valore
+      from crm.moduli m
+      join crm.siti s on s.id = m.sito_id
+      left join crm.moduli_versioni v on v.id = m.versione_attiva_id
+      left join lateral (
+        select id, valore from crm.chiavi
+        where modulo_id = m.id and ambiente='test' and stato='attiva'
+        order by creato_il desc limit 1
+      ) k on true
+      where m.id = ${moduloId} and m.eliminato_il is null
+      limit 1
+    `;
+    if (!info) {
+      return c.json(
+        { ok: false, error: "modulo non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (!info.chiave_valore || !info.consenso_versione) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "il modulo non ha una chiave test attiva o una versione attiva: crealo prima",
+        },
+        409,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const { oggetto, corpo } = componiCorpoKit({
+      ...(body.nome_destinatario !== undefined
+        ? { nome_destinatario: body.nome_destinatario }
+        : {}),
+      modulo_nome: info.modulo_nome,
+      sito_nome: info.sito_nome,
+      chiave: info.chiave_valore!,
+      consenso_versione: info.consenso_versione!,
+    });
+
+    // STUB: fase 5 prod → Resend. Per ora logga e segna 'simulato'.
+    console.log(
+      "[kit-stub] invio simulato a " +
+        body.email_destinatario +
+        " — oggetto: " +
+        oggetto,
+    );
+
+    const [kit] = await sql.begin(async (tx) => {
+      const r = await tx<{ id: string }[]>`
+        insert into crm.kit_inviati (
+          modulo_id, versione_id, chiave_id,
+          email_destinatario, nome_destinatario,
+          oggetto, corpo, esito
+        ) values (
+          ${moduloId}, ${info.versione_id}, ${info.chiave_id},
+          ${body.email_destinatario!}, ${body.nome_destinatario ?? null},
+          ${oggetto}, ${corpo}, 'simulato'
+        )
+        returning id
+      `;
+      await tx`
+        insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+        values (${guard.membro.id}, 'kit', ${r[0]!.id}, 'inviato_simulato',
+                ${sql.json({
+                  modulo_id: moduloId,
+                  email_destinatario: body.email_destinatario,
+                })})
+      `;
+      return [r[0]!];
+    });
+
+    return c.json(
+      { ok: true, id: kit!.id, esito: "simulato" },
+      201,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("post invia-kit error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.get("/v1/moduli/:id/kit", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const moduloId = c.req.param("id");
+    const righe = await sql<
+      {
+        id: string;
+        email_destinatario: string;
+        nome_destinatario: string | null;
+        oggetto: string;
+        esito: string;
+        creato_il: Date;
+      }[]
+    >`
+      select id, email_destinatario, nome_destinatario, oggetto, esito, creato_il
+      from crm.kit_inviati
+      where modulo_id = ${moduloId}
+      order by creato_il desc
+      limit 50
+    `;
+    return c.json(
+      {
+        ok: true,
+        kit: righe.map((r) => ({
+          id: r.id,
+          email_destinatario: r.email_destinatario,
+          nome_destinatario: r.nome_destinatario,
+          oggetto: r.oggetto,
+          esito: r.esito,
+          creato_il: r.creato_il.toISOString(),
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get kit error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,
