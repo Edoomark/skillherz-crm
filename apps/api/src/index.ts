@@ -18,6 +18,10 @@
 //   POST  /v1/moduli/:id/pubblica  — rende attiva una versione specifica (approvatore per minori)
 //   POST  /v1/moduli/:id/chiavi    — genera una nuova chiave `pub_<test|live>_...`
 //   PATCH /v1/chiavi/:id           — aggiorna domini_ammessi o revoca
+//   GET   /v1/policy/:nome         — ultima versione pubblicata di una policy (PUBBLICO)
+//   GET   /v1/policies             — tutte le versioni di tutte le policy (console)
+//   POST  /v1/policies             — nuova versione (bozza o pubblicata)
+//   POST  /v1/policies/:id/pubblica — pubblica una bozza
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
@@ -2012,6 +2016,205 @@ app.patch("/v1/chiavi/:id", async (c) => {
     return c.json({ ok: true, id }, 200, corsHeadersConsole(origin));
   } catch (err) {
     console.error("patch chiave error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Policy privacy — gestione versioni (D5 opzione A, DECISIONI 2026-10-26)
+// ---------------------------------------------------------------------------
+
+const NOMI_POLICY = ["privacy", "termini"] as const;
+type NomePolicy = (typeof NOMI_POLICY)[number];
+
+// Endpoint pubblico: nessun auth. Serve a mostrare la policy sulla landing.
+app.options("/v1/policy/:nome", (c) => {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": c.req.header("Origin") || "*",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
+app.get("/v1/policy/:nome", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const nome = c.req.param("nome");
+  if (!(NOMI_POLICY as readonly string[]).includes(nome)) {
+    return c.json(
+      { ok: false, error: "policy non trovata" },
+      404,
+      corsHeaders(origin),
+    );
+  }
+  const sql = postgres(c.env.DATABASE_URL, { max: 1, prepare: false });
+  try {
+    const [row] = await sql<
+      {
+        numero: number;
+        testo: string;
+        pubblicata_il: Date;
+      }[]
+    >`
+      select numero, testo, pubblicata_il
+      from crm.policy_versioni
+      where nome = ${nome} and pubblicata_il is not null
+      order by pubblicata_il desc
+      limit 1
+    `;
+    if (!row) {
+      return c.json(
+        { ok: false, error: "nessuna versione pubblicata" },
+        404,
+        corsHeaders(origin),
+      );
+    }
+    return c.json(
+      {
+        ok: true,
+        nome,
+        numero: row.numero,
+        testo: row.testo,
+        pubblicata_il: row.pubblicata_il.toISOString(),
+      },
+      200,
+      corsHeaders(origin),
+    );
+  } catch (err) {
+    console.error("get policy error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeaders(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.get("/v1/policies", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const righe = await sql<
+      {
+        id: string;
+        nome: string;
+        numero: number;
+        testo: string;
+        note_modifiche: string | null;
+        pubblicata_il: Date | null;
+        creato_il: Date;
+      }[]
+    >`
+      select id, nome, numero, testo, note_modifiche, pubblicata_il, creato_il
+      from crm.policy_versioni
+      order by nome, numero desc
+    `;
+    return c.json(
+      {
+        ok: true,
+        versioni: righe.map((r) => ({
+          id: r.id,
+          nome: r.nome,
+          numero: r.numero,
+          testo: r.testo,
+          note_modifiche: r.note_modifiche,
+          pubblicata_il: r.pubblicata_il?.toISOString() ?? null,
+          creato_il: r.creato_il.toISOString(),
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get policies error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/policies", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const body = (await c.req.json().catch(() => null)) as {
+      nome?: string;
+      testo?: string;
+      note_modifiche?: string;
+      pubblica_subito?: boolean;
+    } | null;
+    if (
+      !body ||
+      !body.nome ||
+      !body.testo ||
+      !(NOMI_POLICY as readonly string[]).includes(body.nome)
+    ) {
+      return c.json(
+        { ok: false, error: "nome (privacy|termini) e testo obbligatori" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const nuovaVersione = await sql.begin(async (tx) => {
+      const [max] = await tx<{ max: number | null }[]>`
+        select max(numero) as max from crm.policy_versioni where nome = ${body.nome!}
+      `;
+      const prossimo = (max!.max ?? 0) + 1;
+      const [row] = await tx<{ id: string; numero: number }[]>`
+        insert into crm.policy_versioni (nome, numero, testo, note_modifiche, pubblicata_il)
+        values (
+          ${body.nome!}, ${prossimo},
+          ${body.testo!}, ${body.note_modifiche ?? null},
+          ${body.pubblica_subito ? sql`now()` : null}
+        )
+        returning id, numero
+      `;
+      await tx`
+        insert into crm.eventi (membro_id, entita_tipo, entita_id, azione, dati)
+        values (${guard.membro.id}, 'policy', ${row!.id},
+                ${body.pubblica_subito ? "policy_pubblicata" : "policy_creata"},
+                ${sql.json({ nome: body.nome, numero: prossimo })})
+      `;
+      return row!;
+    });
+    return c.json(
+      { ok: true, id: nuovaVersione.id, numero: nuovaVersione.numero },
+      201,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("post policy error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,

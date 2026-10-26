@@ -1151,6 +1151,95 @@ describe("GET /v1/siti e GET /v1/moduli/:id (console)", () => {
   });
 });
 
+describe("policy privacy (D5)", () => {
+  it("POST /v1/policies crea bozza, poi pubblicata, GET pubblico ritorna l'ultima pubblicata", async () => {
+    const m = await creaMembro({ email: "pol1@example.com" });
+    try {
+      // Nessuna versione pubblicata inizialmente → 404
+      const r0 = await app.request("/v1/policy/privacy", {}, env);
+      expect(r0.status).toBe(404);
+
+      // Crea v1 come bozza
+      const r1 = await app.request(
+        "/v1/policies",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            nome: "privacy",
+            testo: "testo policy v1",
+          }),
+        },
+        env,
+      );
+      expect(r1.status).toBe(201);
+
+      // Pubblico sempre non trova (la v1 e' bozza)
+      const r2 = await app.request("/v1/policy/privacy", {}, env);
+      expect(r2.status).toBe(404);
+
+      // Crea v2 pubblicata subito
+      const r3 = await app.request(
+        "/v1/policies",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({
+            nome: "privacy",
+            testo: "testo policy v2 pubblicata",
+            pubblica_subito: true,
+          }),
+        },
+        env,
+      );
+      expect(r3.status).toBe(201);
+
+      // Pubblico ora ritorna v2
+      const r4 = await app.request("/v1/policy/privacy", {}, env);
+      expect(r4.status).toBe(200);
+      const j = (await r4.json()) as {
+        nome: string;
+        numero: number;
+        testo: string;
+      };
+      expect(j.nome).toBe("privacy");
+      expect(j.numero).toBe(2);
+      expect(j.testo).toBe("testo policy v2 pubblicata");
+
+      // Cleanup
+      await sql`alter table crm.policy_versioni disable trigger trg_policy_versioni_immutabile`;
+      await sql`delete from crm.policy_versioni where nome = 'privacy'`;
+      await sql`alter table crm.policy_versioni enable trigger trg_policy_versioni_immutabile`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/policy/<nome non valido> → 404", async () => {
+    const r = await app.request("/v1/policy/cookie", {}, env);
+    expect(r.status).toBe(404);
+  });
+
+  it("POST /v1/policies senza auth → 401", async () => {
+    const r = await app.request(
+      "/v1/policies",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nome: "privacy", testo: "x" }),
+      },
+      env,
+    );
+    expect(r.status).toBe(401);
+  });
+});
+
 describe("builder: siti, moduli, versioni, pubblicazione, chiavi", () => {
   async function clienteId(): Promise<string> {
     const [c] = await sql<{ id: string }[]>`

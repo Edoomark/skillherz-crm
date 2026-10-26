@@ -233,3 +233,15 @@ export type RispostaDettaglioModulo = {
   chiavi: ChiaveModulo[];
   statistiche: { totale_invii: number };
 };
+
+export type PolicyVersione = {
+  id: string;
+  nome: "privacy" | "termini";
+  numero: number;
+  testo: string;
+  note_modifiche: string | null;
+  pubblicata_il: string | null;
+  creato_il: string;
+};
+
+export type RispostaPolicies = { ok: true; versioni: PolicyVersione[] };
