@@ -63,6 +63,7 @@ Dati del dev stack (output di `pnpm seed:dev`):
 | `/orientamento` | `pub_test_1e18dfee262b56e1cbfd86b3e3b56489` | `v1-orient-20261026` | nome, cognome, email, classe, citta |
 | `/imprese` | `pub_test_d41d8cd98f00b204e9800998ecf8427e` | `v1-imprese-20261026` | nome, cognome, azienda, ruolo, email, telefono, dipendenti |
 | `/talentmatching` | `pub_test_098f6bcd4621d373cade4e832627b4f6` | `v1-talentmatching-20261026` | nome, cognome, azienda, ruolo, email, telefono, dipendenti |
+| `/studenti` | `pub_test_5ebe2294ecd0e0f08eab7690d2a6ee69` | `v1-studenti-20261026` | nome, cognome, email, citta, interesse, eta + `maggiore14`, `emailGenitore` se minore |
 
 In produzione i valori arrivano nel kit del cliente: sostituire chiave e versione, non cambiare il resto.
 
@@ -111,6 +112,69 @@ window.inviaAlCRM({
 ```
 
 Nota: la chiave nello snippet della sezione precedente (`pub_test_1e18dfee...`) va cambiata per /imprese e /talentmatching nelle rispettive pagine. In produzione le chiavi sono `pub_live_...` e vivono una per landing nel file HTML corrispondente.
+
+### /studenti (con flusso minori)
+
+Unica landing con `maggiore14` + `emailGenitore`. L'utente dichiara l'eta' nel form; se ha meno di 14 anni, l'API genera un token UUID monouso e lo scrive in `crm.consensi_minori`. Il link di conferma viene inviato per email al genitore (Fase 5 produzione — in locale non si invia nulla).
+
+```js
+var eMinore = parseInt(form.eta.value, 10) < 14;
+
+window.inviaAlCRM({
+  consenso_versione: "v1-studenti-20261026",
+  nome: form.nome.value,
+  cognome: form.cognome.value,
+  email: form.email.value,
+  citta: form.citta.value,         // → dati_specifici.citta
+  interesse: form.interesse.value, // → dati_specifici.interesse
+  eta: form.eta.value,             // → dati_specifici.eta
+  maggiore14: eMinore ? "no" : "si",
+  emailGenitore: eMinore ? form.emailGenitore.value : undefined,
+  consenso_privacy: form.consenso_privacy.checked ? "si" : "no",
+  consenso_marketing: form.consenso_marketing.checked ? "si" : "no",
+  sito_web: form.sito_web.value,
+  campagna: form.dataset.campagna,
+  pagina: location.pathname,
+  utm_source: utm.source, utm_medium: utm.medium, utm_campaign: utm.campaign,
+  secondi: Math.round((Date.now() - inizioForm) / 1000),
+});
+```
+
+Convenzioni (dal CONTESTO sez. 2 punto 6):
+- se `maggiore14='no'` ma `emailGenitore` manca → l'API rifiuta con `400`
+- se `maggiore14='si'` → l'invio diventa `stato='nuovo'` subito (come le altre landing)
+- se `maggiore14='no'` + email valida → invio `stato='in_attesa_consenso'` + riga `crm.consensi_minori` con token UUID
+
+### Pagina `/studenti/consenso` (clic del genitore)
+
+La landing ha gia' una pagina `/studenti/consenso?token=…` dai tempi di Apps Script. Durante la convivenza chiama *entrambi* gli endpoint, quello nuovo del CRM e il vecchio Apps Script.
+
+Lato CRM, due chiamate:
+
+```js
+// 1. All'apertura della pagina: GET metadati (non registra nulla).
+async function caricaConsenso(token) {
+  const r = await fetch("https://api.crm.edoomark.com/v1/consenso/" + token);
+  const j = await r.json();
+  if (!j.ok) return mostraErrore(j.error);
+  if (j.scaduto) return mostraErrore("Il link e' scaduto.");
+  document.querySelector(".email-genitore").textContent = j.email_genitore;
+}
+
+// 2. Solo al CLIC del pulsante: POST con la scelta.
+async function rispondi(token, scelta) {
+  const r = await fetch("https://api.crm.edoomark.com/v1/consenso/" + token, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scelta }),  // "conferma" | "rifiuta"
+  });
+  const j = await r.json();
+  if (!j.ok) return mostraErrore(j.error);
+  mostraSuccesso(j.titolo, j.messaggio);
+}
+```
+
+Policy critica (CONTESTO sez. 2 punto 6, REGOLE #12): la **POST** deve partire **solo al clic umano**. Mai all'apertura della pagina: i client di posta pre-caricano le URL per anteprime/antispam e registrerebbero un consenso senza che il genitore abbia visto nulla.
 
 ## Campo `consenso_versione`
 
