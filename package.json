@@ -15,6 +15,9 @@
     "db:diff": "supabase db diff --local",
     "seed:dev": "tsx scripts/seed-dev.ts",
     "scadenza:consensi": "tsx scripts/scadenza-consensi.ts",
+    "migrate:status": "tsx scripts/migrate.ts status",
+    "migrate:up": "tsx scripts/migrate.ts up",
+    "migrate:mark": "tsx scripts/migrate.ts mark",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },

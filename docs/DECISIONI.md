@@ -34,6 +34,30 @@ Perche': semplicita', e corrisponde al modello Sheet attuale (una colonna "Campa
 32 caratteri base62 random dopo il prefisso. Validato dal DB con CHECK regex `^pub_(live|test)_[A-Za-z0-9]{32}$`.
 Perche': prefisso leggibile (chi vede il valore capisce l'ambiente), validazione a livello DB impedisce chiavi malformate anche se l'API fa errori.
 
+## 2026-10-26 · D1 chiusa: strumento di migrazione = tool custom nel repo
+`scripts/migrate.ts`: ~50 righe Node con driver `postgres`. Tiene storico in `crm.schema_migrations` (tabella sua, invisibile al CLI standard). Comandi: `up`, `status`, `mark <filename>`. Forward-only (nessun rollback automatico, coerente con REGOLE #6). Nessuna collisione con `supabase_migrations.schema_migrations` del gestionale: due tabelle in schemi separati.
+Perche': opzioni (b) progetto separato e (c) Atlas/Sqitch scartate: la prima rompe la convivenza voluta nel CONTESTO sez. 9 (uno stesso progetto Pro per entrambi), la seconda aggiunge una dipendenza esterna per un problema banale.
+
+## 2026-10-26 · D2 chiusa: deploy su `*.workers.dev` finche' non c'e' dominio custom
+Il Worker CRM in produzione gira su `skillherz-crm-api.<account>.workers.dev` (URL automatico Cloudflare, gratis, HTTPS). Nel codice landing lo mettiamo come placeholder; cambiera' a `api.crm.edoomark.com` (o altro dominio custom) in futuro, con un singolo find&replace.
+Perche': non blocca davvero il deploy. Il PIANO originale era prudente. Mini-debito accettabile.
+
+## 2026-10-26 · D3 chiusa: Supabase Auth condiviso + `crm.membri` come filtro
+La console CRM usa Supabase Auth (gia' presente per il gestionale). L'autorizzazione a entrare nella console passa per una tabella `crm.membri` con `user_id` dell'utente auth: se la riga esiste → entra, altrimenti no. Il gestionale fa lo stesso con la sua tabella operatori. `auth.users` e' condiviso, le liste di autorizzazione sono separate per app.
+Perche': evita di avere due pool auth (uno gestionale, uno CRM) che sarebbero una sofferenza operativa. Non viola CONTESTO sez. 2 (niente FK cross-schema verso `public`, niente query cross-schema): l'uso di `auth.users` e' comune a tutte le app Supabase, non una contaminazione del gestionale.
+
+## 2026-10-26 · D4 proposta: ruolo privacy = `titolare` per Edoomark, `responsabile` default per clienti
+Per i siti di Edoomark stessa: `titolare` (gia' nel seed). Per i siti dei clienti (Fase 8): default `responsabile del trattamento` — il cliente e' titolare dei dati del suo sito, Edoomark eroga il servizio. Si potra' derogare caso-per-caso nel contratto, il DB accetta entrambi.
+Decisione finale rinviata al primo cliente onboardato: in quel momento si consulta la parte legale e si conferma o deroga.
+
+## 2026-10-26 · D5 opzione A: policy privacy nel CRM, cookie restano su Iubenda
+Le pagine di privacy policy (testo versionato) le gestisce il CRM: nuova tabella `crm.policy_versioni` (quando serve) + endpoint pubblico per servirle. Non implementato ora, serve quando apriamo il flusso di versioning dei consensi.
+I cookie banner e consenso cookie restano su Iubenda: sono un dominio separato (consenso cookie != consenso privacy del form), non vale la pena riscriverli.
+
+## 2026-10-26 · D7 chiusa: Workers Git Integration, no GitHub Actions
+Deploy automatico via Cloudflare Workers Git Integration: push su `main` → Cloudflare builda e deploya. Niente `.github/workflows` da gestire.
+Caveat accettato: la build Cloudflare **non applica migrazioni DB**. Flusso: migrazione a mano con `pnpm migrate:up` prima/dopo il deploy del Worker. Per il MVP e' sufficiente; se un giorno le migrazioni diventeranno frequenti, aggiungeremo un workflow dedicato.
+
 ## 2026-10-26 · Flusso minori: `conferma` lascia l'invio in `in_attesa_consenso`
 Quando il genitore clicca "Autorizzo", `crm.consensi_minori.esito` diventa `accettato` ma `crm.invii.stato` **resta** `in_attesa_consenso`. Il passaggio a `nuovo` (= operatore puo' trattarlo) e' un passo applicativo separato che de-maschera le PII riservate.
 Perche': la de-mascheratura richiede logica non-DB (il consenso c'e' ma la console deve esplicitamente "sbloccare" le PII prima che l'operatore le veda — CONTESTO sez. 2 punto 6 "dati nascosti agli operatori finche' il genitore non conferma" sottintende che anche dopo la conferma c'e' uno step di rendere visibili i dati). Alternativa "il trigger imposta direttamente `nuovo`" scartata: avrebbe nascosto il passo di de-mask e introdotto race con la console.

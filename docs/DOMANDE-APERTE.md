@@ -15,54 +15,41 @@ Formato:
 
 ## Sez. 9 CONTESTO-CRM.md
 
-### D1. Strumento di migrazione proprio del CRM
-**Blocca:** Fase 3 (deploy produzione).
-**Contesto:** il progetto Supabase di produzione (`gpjojdkxunfouypijfki`) e' lo stesso del gestionale, che ha gia' 99 migrazioni registrate in `supabase_migrations.schema_migrations`. Se usiamo il CLI standard Supabase per il CRM, al primo `db push` collidiamo con il gestionale.
-**Opzioni:**
-- (a) Tool custom (anche minimale: uno script Node che tiene lo storico in `crm.schema_migrations` e applica solo i file in `supabase/migrations/*_crm_*.sql`)
-- (b) Progetto Supabase separato per il CRM (abbandonando la convivenza nello stesso progetto)
-- (c) Atlas / Sqitch / altro strumento gia' esistente
-**Risposta:**
-
-### D2. Dominio del Worker in produzione
-**Blocca:** Fase 3.
-**Contesto:** il Worker ha bisogno di una rotta pubblica. Esempi: `crm.skillherz.com`, `api.crm.edoomark.com`, altro.
-**Risposta:**
-
-### D3. Login console
-**Blocca:** Fase 6.
-**Contesto:** la console serve agli operatori Edoomark (dominio `@edoomark.com`). Il CONTESTO propone Cloudflare Access. Alternative: Supabase Auth (ma rischia di contaminare l'Auth del gestionale), Workers OAuth con Google.
-**Risposta:**
-
 ### D4. Ruolo privacy Edoomark per i siti dei clienti
 **Blocca:** Fase 8 (siti clienti).
 **Contesto:** per le landing di Edoomark stessa (fase 2-4) assumiamo "titolare" (gia' decisione implicita, scritta nei dati seed del dev stack locale). Per i siti dei clienti: cambia col contratto. Serve chiarimento legale prima di accendere il primo cliente.
-**Risposta:**
-
-### D5. Policy privacy
-**Blocca:** Fase 3 (deploy pubblico).
-**Contesto:** oggi la policy e' un file Drive. Per andare in produzione serve una pagina stabile su un dominio Edoomark/Skillherz, versionata.
-**Risposta:**
+**Proposta accettata (2026-10-26):** default `responsabile` per clienti, da confermare caso-per-caso.
+**Risposta definitiva:** si decide al primo cliente onboardato (consulto legale).
 
 ## Operative
 
 ### D6. Ripristino DB di produzione: provato?
 **Blocca:** Fase 3.
 **Contesto:** con lead reali e dati di minori serve il piano Pro (ok, lo abbiamo) e un ripristino provato almeno una volta. Senza, se qualcosa va male non sappiamo che il backup funziona davvero.
-**Risposta:**
-
-### D7. GitHub Actions disponibili per deploy automatico?
-**Blocca:** Fase 3 (deploy del Worker).
-**Contesto:** il piano prevede merge su main → deploy automatico. Serve configurare secrets Cloudflare in GitHub.
+**Azione aperta (utente):** fare il test di ripristino prima del deploy prod. Procedura: Dashboard Supabase → Database → Backups → "Restore to new project" (progetto gratis, da eliminare dopo). Tempo stimato 30 minuti.
 **Risposta:**
 
 ### D8. Password `crm_api` di produzione: dove la generiamo?
 **Blocca:** Fase 3.
 **Contesto:** in locale e' `crm_api_locale` (banale). In produzione serve una password forte (es. 48 byte random base64), impostata da Dashboard Supabase (`alter role crm_api with password '...'`) e configurata nel Worker con `wrangler secret put DATABASE_URL`.
-**Risposta:**
+**Procedura concordata (2026-10-26):** la genera l'utente con `openssl rand -base64 48`, la imposta via SQL Editor sul Postgres di prod, la carica nel Worker via `wrangler secret put DATABASE_URL`. Mai in Git/Slack/email.
+**Risposta:** aperta — eseguire quando si procede al deploy prod.
 
 ---
 
 ## Risposte chiuse (archivio)
 
-(nessuna ancora — spostare qui le domande chiuse per cronistoria)
+### D1 ✅ chiusa il 2026-10-26 — Tool custom
+Scelta opzione (a): `scripts/migrate.ts` con `crm.schema_migrations`. Vedi DECISIONI.md.
+
+### D2 ✅ chiusa il 2026-10-26 — `*.workers.dev` temporaneo
+Deploy su `skillherz-crm-api.<account>.workers.dev`, dominio custom in futuro. Vedi DECISIONI.md.
+
+### D3 ✅ chiusa il 2026-10-26 — Supabase Auth + `crm.membri`
+Auth condiviso con gestionale, autorizzazione via tabella `crm.membri`. Vedi DECISIONI.md.
+
+### D5 ✅ chiusa il 2026-10-26 — Policy privacy nel CRM, cookie restano su Iubenda
+Opzione A: `crm.policy_versioni` quando servira'; cookie banner lasciati a Iubenda. Vedi DECISIONI.md.
+
+### D7 ✅ chiusa il 2026-10-26 — Workers Git Integration
+Deploy automatico via Cloudflare, migrazioni DB a mano con `pnpm migrate:up`. Vedi DECISIONI.md.
