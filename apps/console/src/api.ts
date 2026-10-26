@@ -149,3 +149,72 @@ export type RispostaEventi = {
   ok: true;
   eventi: EventoInvio[];
 };
+
+export type ModuloSito = {
+  id: string;
+  nome: string;
+  stato: "bozza" | "pubblicato" | "archiviato";
+  versione_attiva_numero: number | null;
+  richiede_maggiore_14: boolean;
+};
+
+export type Sito = {
+  id: string;
+  nome: string;
+  stato: string;
+  dominio_live: string | null;
+  cliente_id: string;
+  cliente_nome: string;
+  moduli: ModuloSito[];
+};
+
+export type RispostaSiti = { ok: true; siti: Sito[] };
+
+export type CampoVersione = {
+  nome: string;
+  tipo: string;
+  obbligatorio: boolean;
+};
+
+export type VersioneModulo = {
+  id: string;
+  numero: number;
+  campi: CampoVersione[];
+  consenso_privacy_testo: string;
+  consenso_privacy_versione: string;
+  consenso_marketing_testo: string | null;
+  consenso_marketing_versione: string | null;
+  richiede_maggiore_14: boolean;
+  pubblicata_il: string | null;
+  creato_il: string;
+  attiva: boolean;
+};
+
+export type ChiaveModulo = {
+  id: string;
+  ambiente: "test" | "live";
+  valore: string;
+  domini_ammessi: string[];
+  stato: "attiva" | "revocata";
+  revocata_il: string | null;
+  motivo_revoca: string | null;
+  creato_il: string;
+};
+
+export type RispostaDettaglioModulo = {
+  ok: true;
+  modulo: {
+    id: string;
+    nome: string;
+    descrizione: string | null;
+    stato: string;
+    versione_attiva_id: string | null;
+    sito_id: string;
+    sito_nome: string;
+    cliente_id: string;
+    cliente_nome: string;
+  };
+  versioni: VersioneModulo[];
+  chiavi: ChiaveModulo[];
+  statistiche: { totale_invii: number };
+};

@@ -1058,6 +1058,99 @@ describe("PATCH /v1/invii/:id (console)", () => {
   });
 });
 
+describe("GET /v1/siti e GET /v1/moduli/:id (console)", () => {
+  it("GET /v1/siti ritorna i siti con moduli raggruppati", async () => {
+    const m = await creaMembro({ email: "sit1@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/siti",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        siti: Array<{
+          nome: string;
+          cliente_nome: string;
+          moduli: Array<{ nome: string; richiede_maggiore_14: boolean }>;
+        }>;
+      };
+      expect(j.siti.length).toBeGreaterThanOrEqual(1);
+      const landing = j.siti.find(
+        (s) => s.nome === "landingpage.skillherz.com",
+      );
+      expect(landing).toBeDefined();
+      expect(landing!.cliente_nome).toBe("Edoomark");
+      const nomiModuli = landing!.moduli.map((m) => m.nome).sort();
+      expect(nomiModuli).toEqual(
+        expect.arrayContaining([
+          "orientamento",
+          "imprese",
+          "talentmatching",
+          "studenti",
+        ]),
+      );
+      const studenti = landing!.moduli.find((m) => m.nome === "studenti");
+      expect(studenti!.richiede_maggiore_14).toBe(true);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/moduli/:id ritorna versioni e chiavi del modulo", async () => {
+    const m = await creaMembro({ email: "mod1@example.com" });
+    try {
+      // Prendo id del modulo orientamento dal DB
+      const [modOrient] = await sql<{ id: string }[]>`
+        select id from crm.moduli where nome = 'orientamento' limit 1
+      `;
+      const r = await app.request(
+        "/v1/moduli/" + modOrient!.id,
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        modulo: { nome: string; stato: string };
+        versioni: Array<{ numero: number; attiva: boolean }>;
+        chiavi: Array<{ valore: string; ambiente: string; stato: string }>;
+        statistiche: { totale_invii: number };
+      };
+      expect(j.modulo.nome).toBe("orientamento");
+      expect(j.versioni.length).toBeGreaterThanOrEqual(1);
+      expect(j.versioni.some((v) => v.attiva)).toBe(true);
+      expect(j.chiavi.length).toBeGreaterThanOrEqual(1);
+      expect(
+        j.chiavi.some((k) =>
+          k.valore.startsWith("pub_test_1e18dfee"),
+        ),
+      ).toBe(true);
+      expect(j.statistiche.totale_invii).toBeGreaterThanOrEqual(0);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/moduli/:id con id inesistente → 404", async () => {
+    const m = await creaMembro({ email: "mod2@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/moduli/ffffffff-ffff-4fff-8fff-ffffffffffff",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(404);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("GET /v1/siti senza auth → 401", async () => {
+    const r = await app.request("/v1/siti", {}, env);
+    expect(r.status).toBe(401);
+  });
+});
+
 describe("audit crm.eventi + GET /v1/invii/:id/eventi", () => {
   async function creaInvio(campagna: string): Promise<string> {
     await submit({

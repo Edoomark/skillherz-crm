@@ -3,11 +3,17 @@ import { supabase } from "../supabase";
 import type { Membro } from "../api";
 import { Contatti } from "./Contatti";
 import { SchedaContatto } from "./SchedaContatto";
+import { Moduli } from "./Moduli";
+import { DettaglioModulo } from "./DettaglioModulo";
 
-type Vista = { tipo: "lista" } | { tipo: "scheda"; id: string };
+type Vista =
+  | { tipo: "contatti" }
+  | { tipo: "contatto"; id: string }
+  | { tipo: "moduli" }
+  | { tipo: "modulo"; id: string };
 
 export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
-  const [vista, setVista] = useState<Vista>({ tipo: "lista" });
+  const [vista, setVista] = useState<Vista>({ tipo: "contatti" });
 
   async function logout(): Promise<void> {
     await supabase.auth.signOut();
@@ -22,15 +28,26 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
             <div className="text-xs text-slate-500">Edoomark</div>
           </div>
           <button
-            onClick={() => setVista({ tipo: "lista" })}
+            onClick={() => setVista({ tipo: "contatti" })}
             className={
               "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "lista"
+              (vista.tipo === "contatti" || vista.tipo === "contatto"
                 ? "bg-slate-900 text-white"
                 : "text-slate-600 hover:text-slate-900")
             }
           >
             Contatti
+          </button>
+          <button
+            onClick={() => setVista({ tipo: "moduli" })}
+            className={
+              "text-sm px-2 py-1 rounded " +
+              (vista.tipo === "moduli" || vista.tipo === "modulo"
+                ? "bg-slate-900 text-white"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Moduli
           </button>
         </div>
         <div className="flex items-center gap-3">
@@ -53,14 +70,26 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
 
       <main className="flex-1 p-6 bg-slate-50">
         <div className="max-w-6xl mx-auto">
-          {vista.tipo === "lista" ? (
+          {vista.tipo === "contatti" && (
             <Contatti
-              onApriContatto={(id) => setVista({ tipo: "scheda", id })}
+              onApriContatto={(id) => setVista({ tipo: "contatto", id })}
             />
-          ) : (
+          )}
+          {vista.tipo === "contatto" && (
             <SchedaContatto
               invioId={vista.id}
-              onIndietro={() => setVista({ tipo: "lista" })}
+              onIndietro={() => setVista({ tipo: "contatti" })}
+            />
+          )}
+          {vista.tipo === "moduli" && (
+            <Moduli
+              onApriModulo={(id) => setVista({ tipo: "modulo", id })}
+            />
+          )}
+          {vista.tipo === "modulo" && (
+            <DettaglioModulo
+              moduloId={vista.id}
+              onIndietro={() => setVista({ tipo: "moduli" })}
             />
           )}
         </div>

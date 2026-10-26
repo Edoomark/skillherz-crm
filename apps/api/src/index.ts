@@ -10,6 +10,8 @@
 //   GET   /v1/invii/:id            — scheda dettaglio con dati_specifici + consenso minore
 //   GET   /v1/invii/:id/eventi     — timeline audit di un invio
 //   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
+//   GET   /v1/siti                 — elenco siti con moduli (console)
+//   GET   /v1/moduli/:id           — dettaglio modulo: versioni + chiavi (console)
 //
 // Autenticazione: `/v1/submit` richiede l'header `X-CRM-Key` con una chiave
 // `pub_live_...` o `pub_test_...` registrata in `crm.chiavi`. Gli endpoint
@@ -1293,6 +1295,244 @@ app.patch("/v1/invii/:id", async (c) => {
     );
   } catch (err) {
     console.error("patch invio error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Console: siti e moduli (read-only)
+// ---------------------------------------------------------------------------
+// La parte di scrittura (crea sito, crea modulo, pubblica versione, genera
+// chiavi) arriva in Fase 7 "builder".
+
+app.get("/v1/siti", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const siti = await sql<
+      {
+        id: string;
+        nome: string;
+        stato: string;
+        dominio_live: string | null;
+        cliente_id: string;
+        cliente_nome: string;
+      }[]
+    >`
+      select s.id, s.nome, s.stato, s.dominio_live,
+             s.cliente_id, cli.nome as cliente_nome
+      from crm.siti s
+      join crm.clienti cli on cli.id = s.cliente_id
+      where s.eliminato_il is null
+      order by s.nome
+    `;
+    const moduli = await sql<
+      {
+        id: string;
+        sito_id: string;
+        nome: string;
+        stato: string;
+        versione_numero: number | null;
+        richiede_maggiore_14: boolean | null;
+      }[]
+    >`
+      select m.id, m.sito_id, m.nome, m.stato,
+             v.numero as versione_numero,
+             v.richiede_maggiore_14
+      from crm.moduli m
+      left join crm.moduli_versioni v on v.id = m.versione_attiva_id
+      where m.eliminato_il is null
+      order by m.nome
+    `;
+    type ModuloRow = (typeof moduli)[number];
+    const perSito = new Map<string, ModuloRow[]>();
+    for (const m of moduli) {
+      const arr = perSito.get(m.sito_id) ?? [];
+      arr.push(m);
+      perSito.set(m.sito_id, arr);
+    }
+    return c.json(
+      {
+        ok: true,
+        siti: siti.map((s) => ({
+          ...s,
+          moduli: (perSito.get(s.id) ?? []).map((m) => ({
+            id: m.id,
+            nome: m.nome,
+            stato: m.stato,
+            versione_attiva_numero: m.versione_numero,
+            richiede_maggiore_14: m.richiede_maggiore_14 ?? false,
+          })),
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get siti error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.get("/v1/moduli/:id", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const id = c.req.param("id");
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        id,
+      )
+    ) {
+      return c.json(
+        { ok: false, error: "id non valido" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const [modulo] = await sql<
+      {
+        id: string;
+        nome: string;
+        descrizione: string | null;
+        stato: string;
+        versione_attiva_id: string | null;
+        sito_id: string;
+        sito_nome: string;
+        cliente_id: string;
+        cliente_nome: string;
+      }[]
+    >`
+      select m.id, m.nome, m.descrizione, m.stato, m.versione_attiva_id,
+             m.sito_id, s.nome as sito_nome,
+             s.cliente_id, cli.nome as cliente_nome
+      from crm.moduli m
+      join crm.siti s on s.id = m.sito_id
+      join crm.clienti cli on cli.id = s.cliente_id
+      where m.id = ${id} and m.eliminato_il is null
+      limit 1
+    `;
+    if (!modulo) {
+      return c.json(
+        { ok: false, error: "modulo non trovato" },
+        404,
+        corsHeadersConsole(origin),
+      );
+    }
+
+    const versioni = await sql<
+      {
+        id: string;
+        numero: number;
+        campi: unknown;
+        consenso_privacy_testo: string;
+        consenso_privacy_versione: string;
+        consenso_marketing_testo: string | null;
+        consenso_marketing_versione: string | null;
+        richiede_maggiore_14: boolean;
+        pubblicata_il: Date | null;
+        creato_il: Date;
+      }[]
+    >`
+      select id, numero, campi,
+             consenso_privacy_testo, consenso_privacy_versione,
+             consenso_marketing_testo, consenso_marketing_versione,
+             richiede_maggiore_14, pubblicata_il, creato_il
+      from crm.moduli_versioni
+      where modulo_id = ${id}
+      order by numero desc
+    `;
+
+    const chiavi = await sql<
+      {
+        id: string;
+        ambiente: string;
+        valore: string;
+        domini_ammessi: string[];
+        stato: string;
+        revocata_il: Date | null;
+        motivo_revoca: string | null;
+        creato_il: Date;
+      }[]
+    >`
+      select id, ambiente, valore, domini_ammessi, stato,
+             revocata_il, motivo_revoca, creato_il
+      from crm.chiavi
+      where modulo_id = ${id}
+      order by ambiente, creato_il desc
+    `;
+
+    const conteggioInvii = await sql<{ totale: number }[]>`
+      select count(*)::int as totale from crm.invii where modulo_id = ${id}
+    `;
+
+    return c.json(
+      {
+        ok: true,
+        modulo: {
+          ...modulo,
+        },
+        versioni: versioni.map((v) => ({
+          id: v.id,
+          numero: v.numero,
+          campi: v.campi,
+          consenso_privacy_testo: v.consenso_privacy_testo,
+          consenso_privacy_versione: v.consenso_privacy_versione,
+          consenso_marketing_testo: v.consenso_marketing_testo,
+          consenso_marketing_versione: v.consenso_marketing_versione,
+          richiede_maggiore_14: v.richiede_maggiore_14,
+          pubblicata_il: v.pubblicata_il?.toISOString() ?? null,
+          creato_il: v.creato_il.toISOString(),
+          attiva: v.id === modulo.versione_attiva_id,
+        })),
+        chiavi: chiavi.map((k) => ({
+          id: k.id,
+          ambiente: k.ambiente,
+          valore: k.valore,
+          domini_ammessi: k.domini_ammessi,
+          stato: k.stato,
+          revocata_il: k.revocata_il?.toISOString() ?? null,
+          motivo_revoca: k.motivo_revoca,
+          creato_il: k.creato_il.toISOString(),
+        })),
+        statistiche: {
+          totale_invii: conteggioInvii[0]!.totale,
+        },
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get modulo error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,
