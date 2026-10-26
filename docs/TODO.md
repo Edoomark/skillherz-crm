@@ -36,6 +36,7 @@ Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
 
 ## Fatto di recente (ultime 5 righe spuntate)
 
+- [x] Governance progetto: REGOLE, PIANO, STATO, TODO, DECISIONI, DOMANDE-APERTE + materiale di riferimento — commit `6aed2b9` (2026-10-26)
 - [x] Scaffolding monorepo + fondamenta DB + API submit end-to-end — commit `4b6dc77` (2026-10-26)
 - [x] Scelta direzione (b) convivenza vecchio+nuovo + schema a 6 tabelle — vedi `DECISIONI.md` (2026-10-26)
 - [x] Dev stack locale separato dal gestionale (porte 5453x) — commit `5a99f1f` (2026-10-26)

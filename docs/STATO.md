@@ -5,6 +5,7 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
+**Ultimo commit:** `6aed2b9 docs: governance progetto (regole, piano, stato, decisioni, riferimento)`
 **Ultimo commit tecnico:** `4b6dc77 feat(api): endpoint POST /v1/submit e schema Zod condiviso`
 **Fase piano:** 2 — SDK + integrazione landing locale (🚧 in corso)
 
