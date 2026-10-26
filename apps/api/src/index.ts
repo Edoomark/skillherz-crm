@@ -334,12 +334,29 @@ type RispostaConsensoMetadata =
     }
   | { ok: false; error: string };
 
+// Preflight per il POST (il GET non lo richiede).
+app.options("/v1/consenso/:token", (c) => {
+  const origin = c.req.header("Origin") || "*";
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
 app.get("/v1/consenso/:token", async (c) => {
+  const origin = c.req.header("Origin") || "";
   const token = c.req.param("token").toLowerCase();
   if (!UUID_RE.test(token)) {
     return c.json<RispostaConsensoMetadata>(
       { ok: false, error: "token non valido" },
       400,
+      corsHeaders(origin),
     );
   }
 
@@ -362,22 +379,28 @@ app.get("/v1/consenso/:token", async (c) => {
       return c.json<RispostaConsensoMetadata>(
         { ok: false, error: "token non trovato" },
         404,
+        corsHeaders(origin),
       );
     }
     const scaduto =
       r.esito === "scaduto" || r.scadenza_il.getTime() < Date.now();
-    return c.json<RispostaConsensoMetadata>({
-      ok: true,
-      email_genitore: r.email_genitore,
-      scadenza_il: r.scadenza_il.toISOString(),
-      esito: r.esito,
-      scaduto,
-    });
+    return c.json<RispostaConsensoMetadata>(
+      {
+        ok: true,
+        email_genitore: r.email_genitore,
+        scadenza_il: r.scadenza_il.toISOString(),
+        esito: r.esito,
+        scaduto,
+      },
+      200,
+      corsHeaders(origin),
+    );
   } catch (err) {
     console.error("get consenso error", err);
     return c.json<RispostaConsensoMetadata>(
       { ok: false, error: "errore interno" },
       500,
+      corsHeaders(origin),
     );
   } finally {
     try {
@@ -389,9 +412,14 @@ app.get("/v1/consenso/:token", async (c) => {
 });
 
 app.post("/v1/consenso/:token", async (c) => {
+  const origin = c.req.header("Origin") || "";
   const token = c.req.param("token").toLowerCase();
   if (!UUID_RE.test(token)) {
-    return c.json<Risposta>({ ok: false, error: "token non valido" }, 400);
+    return c.json<Risposta>(
+      { ok: false, error: "token non valido" },
+      400,
+      corsHeaders(origin),
+    );
   }
 
   const raw = await c.req.text();
@@ -399,13 +427,18 @@ app.post("/v1/consenso/:token", async (c) => {
   try {
     body = JSON.parse(raw);
   } catch {
-    return c.json<Risposta>({ ok: false, error: "payload non JSON" }, 400);
+    return c.json<Risposta>(
+      { ok: false, error: "payload non JSON" },
+      400,
+      corsHeaders(origin),
+    );
   }
   const scelta = (body as { scelta?: unknown }).scelta;
   if (scelta !== "conferma" && scelta !== "rifiuta") {
     return c.json<Risposta>(
       { ok: false, error: "scelta deve essere 'conferma' o 'rifiuta'" },
       400,
+      corsHeaders(origin),
     );
   }
   const nuovoEsito = scelta === "conferma" ? "accettato" : "rifiutato";
@@ -447,6 +480,7 @@ app.post("/v1/consenso/:token", async (c) => {
         return c.json<Risposta>(
           { ok: false, error: "token non trovato" },
           404,
+          corsHeaders(origin),
         );
       }
       const e = esistente[0]!;
@@ -454,25 +488,35 @@ app.post("/v1/consenso/:token", async (c) => {
         return c.json<Risposta>(
           { ok: false, error: "link scaduto" },
           410,
+          corsHeaders(origin),
         );
       }
       return c.json<Risposta>(
         { ok: false, error: "scelta gia' registrata" },
         409,
+        corsHeaders(origin),
       );
     }
 
-    return c.json<Risposta>({
-      ok: true,
-      titolo: scelta === "conferma" ? "Grazie!" : "Richiesta annullata",
-      messaggio:
-        scelta === "conferma"
-          ? "Hai autorizzato il contatto. Riceverai aggiornamenti all'email del minore."
-          : "Abbiamo registrato il rifiuto. I dati verranno cancellati entro 30 giorni.",
-    });
+    return c.json<Risposta>(
+      {
+        ok: true,
+        titolo: scelta === "conferma" ? "Grazie!" : "Richiesta annullata",
+        messaggio:
+          scelta === "conferma"
+            ? "Hai autorizzato il contatto. Riceverai aggiornamenti all'email del minore."
+            : "Abbiamo registrato il rifiuto. I dati verranno cancellati entro 30 giorni.",
+      },
+      200,
+      corsHeaders(origin),
+    );
   } catch (err) {
     console.error("post consenso error", err);
-    return c.json<Risposta>({ ok: false, error: "errore interno" }, 500);
+    return c.json<Risposta>(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeaders(origin),
+    );
   } finally {
     try {
       await sql.end({ timeout: 5 });

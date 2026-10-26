@@ -34,6 +34,14 @@ Perche': semplicita', e corrisponde al modello Sheet attuale (una colonna "Campa
 32 caratteri base62 random dopo il prefisso. Validato dal DB con CHECK regex `^pub_(live|test)_[A-Za-z0-9]{32}$`.
 Perche': prefisso leggibile (chi vede il valore capisce l'ambiente), validazione a livello DB impedisce chiavi malformate anche se l'API fa errori.
 
+## 2026-10-26 · Flusso minori: `conferma` lascia l'invio in `in_attesa_consenso`
+Quando il genitore clicca "Autorizzo", `crm.consensi_minori.esito` diventa `accettato` ma `crm.invii.stato` **resta** `in_attesa_consenso`. Il passaggio a `nuovo` (= operatore puo' trattarlo) e' un passo applicativo separato che de-maschera le PII riservate.
+Perche': la de-mascheratura richiede logica non-DB (il consenso c'e' ma la console deve esplicitamente "sbloccare" le PII prima che l'operatore le veda — CONTESTO sez. 2 punto 6 "dati nascosti agli operatori finche' il genitore non conferma" sottintende che anche dopo la conferma c'e' uno step di rendere visibili i dati). Alternativa "il trigger imposta direttamente `nuovo`" scartata: avrebbe nascosto il passo di de-mask e introdotto race con la console.
+
+## 2026-10-26 · Honeypot/antispam disattiva il flusso minori
+Se un invio al modulo `studenti` arriva con honeypot (`sito_web` non vuoto) o `secondi < 3`, lo stato diventa `spam` **e saltiamo** la validazione minori (nessun errore 400 per `maggiore14` mancante, nessun token generato, `maggiore_14 = null` nel DB).
+Perche': lo spam e' un bot, non un minore reale. Marcare `maggiore_14 = false` sullo spam rompe il trigger `coerenza_stato_minori` (incompatibile con `stato='spam'`) e genera consensi fantasma. Alternativa "rilassare il trigger per ammettere spam con maggiore_14=false" scartata: avrebbe diluito un vincolo di integrita' con un caso-eccezione.
+
 ## 2026-10-26 · Autenticazione: header `X-CRM-Key`, non body
 La landing manda la chiave nell'header, non nel body JSON.
 Perche': piu' pulito (non inquina il payload), piu' facile da rotare, piu' leggibile nei log. La landing cambia comunque in fase di convivenza, nessun vincolo di compatibilita' con il vecchio Apps Script (che usava body).
