@@ -36,6 +36,21 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return (await r.json()) as T;
 }
 
+export async function apiPost<T>(path: string, body: unknown): Promise<T> {
+  const r = await fetch(BASE + path, {
+    method: "POST",
+    headers: await headers(),
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const errBody = (await r.json().catch(() => ({ error: "errore" }))) as {
+      error?: string;
+    };
+    throw new ApiError(r.status, errBody.error ?? "errore");
+  }
+  return (await r.json()) as T;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
