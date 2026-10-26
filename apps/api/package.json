@@ -1,0 +1,22 @@
+{
+  "name": "@skillherz-crm/api",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Endpoint pubblico che riceve i form delle landing e dei siti dei clienti. Hono su Cloudflare Workers.",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "echo 'Deploy disabilitato finche le decisioni aperte CONTESTO-CRM.md sez. 9 non sono chiuse.' && exit 1",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.6.0",
+    "@skillherz-crm/schemi": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,41 @@
+# Variabili d'ambiente — mai nel repo (chiavi API, URL con credenziali, ecc.)
+.env
+.env.*
+!.env.example
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# TypeScript — artefatti di build (dovrebbero essere pochi, usiamo noEmit)
+dist/
+build/
+*.tsbuildinfo
+
+# Cloudflare Wrangler — stato locale, cache, log del `wrangler dev`
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Supabase CLI — stato locale, dump temporanei, log container Docker
+.supabase/
+supabase/.branches/
+supabase/.temp/
+supabase/logs/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Claude Code (impostazioni locali)
+.claude/settings.local.json

@@ -1,0 +1,20 @@
+# Configurazione del Worker Cloudflare per l'API pubblica del CRM.
+# Il nome definitivo del worker (e la rotta pubblica) sono decisioni ancora
+# aperte: per ora sta a `skillherz-crm-api` solo come placeholder di sviluppo.
+# Non lanciare `wrangler deploy` finche nome e dominio non sono confermati.
+
+name = "skillherz-crm-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-26"
+compatibility_flags = ["nodejs_compat"]
+
+# Nessuna rotta pubblica configurata: deploy bloccato in package.json finche
+# le decisioni aperte di CONTESTO-CRM.md sez. 9 non sono chiuse.
+# [[routes]]
+# pattern = "api.esempio.it/*"
+# zone_name = "esempio.it"
+
+# Variabili d'ambiente non segrete (le segrete vanno via `wrangler secret put`).
+# Vuoto per ora: la connessione al database arriva quando scriveremo il primo
+# endpoint vero (POST /v1/submit).
+[vars]

@@ -1,0 +1,79 @@
+# Configurazione dev stack Supabase locale del CRM.
+# Separato dal gestionale: due `supabase start` paralleli, due Postgres distinti.
+#
+# PORTE: 5453x per non collidere con il gestionale (5452x).
+#   Shadow DB 54530 · API 54531 · DB 54532 · Studio 54533 · SMTP test 54534 · Analytics 54537
+#
+# NON ESPONE lo schema `crm` alle API automatiche di Supabase.
+# L'API pubblica del CRM e' un Worker Cloudflare separato (apps/api) che si
+# connette al Postgres con il ruolo `crm_api` creato dalla prima migrazione.
+# Qui lasciamo solo `public` + `graphql_public` esposti (default), per non
+# divergere dalla configurazione di produzione.
+
+project_id = "skillherz-crm"
+
+[api]
+enabled = true
+port = 54531
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[api.tls]
+enabled = false
+
+[db]
+port = 54532
+shadow_port = 54530
+health_timeout = "2m"
+major_version = 17
+
+[db.pooler]
+enabled = false
+
+[db.migrations]
+enabled = true
+schema_paths = []
+
+[db.seed]
+enabled = true
+sql_paths = []
+
+[db.network_restrictions]
+enabled = false
+allowed_cidrs = ["0.0.0.0/0"]
+allowed_cidrs_v6 = ["::/0"]
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = true
+port = 54533
+api_url = "http://127.0.0.1"
+
+[local_smtp]
+enabled = true
+port = 54534
+
+[storage]
+enabled = false
+
+[auth]
+# Auth del gestionale resta la fonte di identita' per gli utenti @edoomark.com.
+# Per la console del CRM si valuta Cloudflare Access (CONTESTO-CRM.md sez. 9).
+# In locale lo lasciamo acceso per non rompere il resto dello stack, ma non
+# ci appoggiamo a questo progetto Supabase locale per il login reale.
+enabled = true
+site_url = "http://localhost:54531"
+jwt_expiry = 3600
+enable_signup = false
+
+[edge_runtime]
+# Nessuna Edge Function nel CRM: l'API vive su Cloudflare Workers.
+enabled = false
+
+[analytics]
+enabled = true
+port = 54537
+backend = "postgres"
