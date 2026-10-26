@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-10-26
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `dcaa3bb feat(console,api): scaffolding apps/console + GET /v1/me per Fase 6`
-**Ultimo commit tecnico:** `dcaa3bb feat(console,api): scaffolding apps/console + GET /v1/me per Fase 6`
+**Ultimo commit:** `4abf91d feat(api,console): GET /v1/invii + PATCH /v1/invii/:id + vista contatti`
+**Ultimo commit tecnico:** `4abf91d feat(api,console): GET /v1/invii + PATCH /v1/invii/:id + vista contatti`
 **Fase piano:** 2 — SDK + integrazione landing locale (✅ chiusa). Prossima: 3 (bloccata da D1/D2/D5/D6/D7).
 
 ## Dev stack locale
@@ -31,8 +31,8 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 - Schema `crm` completo (**8 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`) + `schema_migrations` del tool + vincoli + 13 trigger
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /v1/me`, `GET /health`. Validazione completa (chiave, origin, consenso, versione, honeypot, antispam, minori con generazione token UUID monouso; `/v1/me` valida JWT Supabase HS256 e cerca `crm.membri`). **Vitest 21/21** verde
-- `apps/console`: React 18 + Vite + Tailwind + TanStack Query. Login/AccessoNegato/Dashboard, flusso Supabase Auth → `/v1/me` → gate console. Build 415KB (117KB gz)
+- `apps/api`: endpoint `POST /v1/submit`, `GET /v1/consenso/:token`, `POST /v1/consenso/:token`, `GET /v1/me`, `GET /v1/invii` (filtrabile+paginato con policy PII minori), `PATCH /v1/invii/:id` (edit stato+note con policy minore non modificabile), `GET /health`. **Vitest 39/39** verde
+- `apps/console`: React 18 + Vite + Tailwind + TanStack Query. Login + AccessoNegato + Dashboard con vista Contatti (lista con filtri/paginazione/badge/mascheratura PII) e SchedaContatto (edit stato+note). Build 427KB (121KB gz)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
 - `packages/sdk`: `inviaForm(payload, opts)` fire-and-forget, zero dep runtime, Vitest 7/7 verde
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
@@ -40,7 +40,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 ## In corso (prossimo commit)
 
-- Fase 6 console (continuo): vista lista contatti (`crm.invii` + filtri) con TanStack Table, scheda contatto per edit `stato`+`note`, ruolo DB `crm_console` dedicato
+- Fase 6 console (continuo): endpoint `GET /v1/invii/:id` dedicato con `dati_specifici` + consensi, ruolo DB `crm_console` separato, `crm.eventi` per audit
 - Fase 3 pilota: deploy del Worker CRM su `*.workers.dev`, migrazione prod via `pnpm migrate:up`, aggiornamento landing orientamento con doppia fetch (richiede azioni utente D6 ripristino DB + D8 password crm_api + collegamento repo a Cloudflare Workers)
 - Residuo in DB locale: modulo scollegato `studenti_smoke` (sparisce al prossimo `pnpm db:reset`)
 
