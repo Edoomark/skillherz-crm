@@ -1791,6 +1791,59 @@ describe("builder: siti, moduli, versioni, pubblicazione, chiavi", () => {
     }
   });
 
+  it("POST /v1/moduli/:id/pubblica su una bozza → 200 + pubblicata_il settato", async () => {
+    const m = await creaMembro({ email: "b-pub-bozza@example.com" });
+    try {
+      const [mod] = await sql<{ id: string }[]>`
+        select id from crm.moduli where nome='orientamento' limit 1
+      `;
+      // Crea una nuova versione bozza (numero successivo all'ultima).
+      const [max] = await sql<{ maxn: number | null }[]>`
+        select max(numero) as maxn from crm.moduli_versioni where modulo_id=${mod!.id}
+      `;
+      const prossimo = (max?.maxn ?? 0) + 1;
+      const [bozza] = await sql<{ id: string }[]>`
+        insert into crm.moduli_versioni
+          (modulo_id, numero, campi, consenso_privacy_testo, consenso_privacy_versione)
+        values
+          (${mod!.id}, ${prossimo}, ${sql.json([{ nome: "nome", tipo: "text", obbligatorio: true }])},
+           'Testo consenso privacy di test', ${"v" + prossimo + "-orient-pub-test-" + runId()})
+        returning id
+      `;
+      try {
+        const r = await app.request(
+          "/v1/moduli/" + mod!.id + "/pubblica",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + m.token,
+            },
+            body: JSON.stringify({ versione_id: bozza!.id }),
+          },
+          env,
+        );
+        expect(r.status).toBe(200);
+        const [v] = await sql<{ pubblicata_il: Date | null }[]>`
+          select pubblicata_il from crm.moduli_versioni where id=${bozza!.id}
+        `;
+        expect(v!.pubblicata_il).not.toBeNull();
+      } finally {
+        // Ripristina versione attiva al seed originale.
+        await sql`
+          update crm.moduli
+          set versione_attiva_id = (
+            select id from crm.moduli_versioni
+            where modulo_id=${mod!.id} and numero=1
+          )
+          where id=${mod!.id}
+        `;
+      }
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
   it("POST /v1/moduli/:id/chiavi genera pub_test_<32> e la revoca via PATCH", async () => {
     const m = await creaMembro({ email: "b-key@example.com" });
     try {
