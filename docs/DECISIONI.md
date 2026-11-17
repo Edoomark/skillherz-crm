@@ -98,6 +98,17 @@ Supabase ha migrato il nostro progetto ai **JWT Signing Keys asimmetrici** (ECC 
 Perche': i nuovi access token emessi da Supabase Auth sono firmati ES256, non piu' HS256 condiviso. Allineare al modello corrente di Supabase evita di dover "forzare" il progetto indietro su HS256 (deprecato) e e' robusto a rotazioni future della signing key.
 Caveat: in locale Supabase CLI emette ancora HS256 → il Worker locale con `wrangler dev` non valida token presi dal Supabase locale. Non blocca lo sviluppo: il flusso console autenticato si collauda in prod. Allinato `DECISIONI.md` D3 originale (login via Supabase Auth) senza cambiarne la sostanza.
 
+## 2026-11-17 · Kit integrazione: PDF scaricabile + prompt per AI assistant
+Il kit di integrazione passa dall'essere "mail inviata allo sviluppatore del sito" (stub finora, da collegare a Resend in produzione) a **PDF generato client-side (jsPDF)** con:
+1. Configurazione completa (endpoint, chiave pubblica, consenso_versione, campi del modulo).
+2. Snippet HTML/JS pronto per form vanilla.
+3. **Prompt auto-contenuto** che lo sviluppatore del sito puo' incollare in un AI assistant (Claude, Copilot, Cursor, ecc.): l'AI riceve tutta la config + le regole di convivenza e integra il CRM nel codebase (framework qualsiasi) senza dover leggere documentazione del CRM.
+Perche': validato in sessione su un sito terzo reale (`uniacque-scuole.pages.dev`). L'AI del cliente ha integrato correttamente al primo colpo. Vantaggi vs. email: niente dipendenza da provider SMTP in produzione, niente bounce/deliverability, lo sviluppatore ha un documento firmabile/archiviabile con tutti i dati tecnici. `POST /v1/moduli/:id/invia-kit` resta come endpoint legacy (non piu' esposto dalla UI) se in futuro servira' il canale email automatico.
+
+## 2026-11-17 · Clienti gestiti da console (niente SQL Editor)
+`GET/POST /v1/clienti` + tab Clienti in console + selector con creazione inline nel form "Nuovo sito". Un nuovo cliente commissionatore (es. Uniacque) ora si aggiunge senza passaggi fuori dalla UI.
+Perche': CONTESTO sez. 1 ("gli sviluppatori dei siti non hanno account né accesso al database") vale anche per chi gestisce il CRM internamente — ogni passaggio via SQL Editor e' un rischio (dati malformati, grant assenti, bypass audit). L'audit degli eventi registra `cliente/creato` con il `membro_id` chi ha fatto l'operazione.
+
 ## 2026-11-17 · DATABASE_URL su pooler shared Supavisor (non dedicated)
 Il Worker + il tool di migrazione usano la stringa shared Supavisor: `postgresql://<role>.<project-ref>@aws-0-<region>.pooler.supabase.com:6543/postgres`. Alternativa dedicated pooler `db.<ref>.supabase.co:6543` scartata: risponde solo IPv6, blocca `pnpm migrate:up` da macchine senza IPv6.
 Perche': una stringa sola per Worker runtime e tool di migrazione da laptop, nessun add-on IPv4 da acquistare, nessuna dipendenza dalla configurazione di rete locale. Il Worker da Cloudflare funziona ugualmente (IPv4+IPv6).

@@ -3,32 +3,37 @@
 > Lista corta e viva. Spuntati solo quando sono dentro un commit (REGOLE.md #1).
 > Prima di aggiungere un task non banale, verificare che non esista gia' in `DECISIONI.md`.
 
-## Priorita' 1 — prossimo commit
+## Priorita' 1 — convivenza landing in corso
 
-(vuoto: Fase 3 deploy produzione chiusa. Smoke test end-to-end OK il 2026-11-17.)
+- [ ] **Confronto Sheet ↔ `crm.invii`** (solo prova=true) sugli invii orientamento del periodo di convivenza. Script da scrivere o giro manuale settimanale.
+- [ ] **Swap `pub_test_` → `pub_live_`** nel landing `orientamento` quando il confronto conferma parita' dei dati per ~2 settimane.
+- [ ] Portare la stessa patch alle altre landing: `/imprese`, `/talentmatching`, `/studenti` (ciascuna con la sua `consenso_versione` + chiave).
+- [ ] Spegnimento Apps Script una landing alla volta a convivenza conclusa.
 
-## Priorita' 1-bis — dopo deploy prod (convivenza landing)
+## Priorita' 2 (migliorie console / API)
 
-- [ ] Creare chiave `pub_live_...` quando si collegherà la prima landing reale
-- [ ] Integrare snippet (`docs/riferimento/snippet-landing.md`) in `Edoomark/skillherz-landing/orientamento/index.html`
-- [ ] Monitorare 2 settimane di convivenza Apps Script + CRM, poi spegnere Apps Script una landing alla volta
-
-## Priorita' 2 (migliorie, non bloccanti)
-
-- [ ] Nuovo ruolo DB `crm_console` separato da `crm_api`: SELECT su tutto `crm`, UPDATE su `invii.stato`+`invii.note`+`membri` (se vale la complessita' al deploy prod)
+- [ ] **Precompilare ID versione consenso in UI creazione versione** (`DettaglioModulo.tsx`): pattern `v<numero>-<slug-modulo>-YYYYMMDD` auto, modificabile a mano.
+- [ ] **Investigare Workers Builds del repo `skillherz-landing`**: il push su main del 17/11 non ha triggerato redeploy automatico. Deploy manuale via `npx wrangler deploy` ha funzionato. Verificare Settings → Build & Deployments → trigger.
 - [ ] Filtro per sito/modulo nella lista contatti (dropdown)
 - [ ] Vista audit globale (timeline di tutti gli eventi, filtrabile per membro/entita)
-- [ ] Resend reale al posto dello stub kit (prod)
 - [ ] Pagina pubblica di consenso minori nel repo `skillherz-landing` che chiama `/v1/consenso/:token`
-- [ ] Script di confronto Sheet↔CRM giornaliero (post deploy)
+- [ ] Nuovo ruolo DB `crm_console` separato da `crm_api`: SELECT su tutto `crm`, UPDATE su `invii.stato`+`invii.note`+`membri` (se vale la complessita' al deploy prod)
 
-## Da chiarire con l'utente (per sbloccare Fase 3+)
+## Priorita' 3 (deprecato o deprioritizzato)
 
-Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
+- [ ] ~~Resend reale al posto dello stub kit~~ — **superato**: il kit ora e' un PDF scaricabile client-side con prompt per AI assistant. Email potrebbe tornare se serve notificare in automatico, ma non e' piu' il flusso principale.
 
-## Fatto di recente (ultime 5 righe spuntate)
+## Da chiarire con l'utente (per sbloccare le prossime fasi)
 
-- [x] **Fase 3 deploy prod end-to-end**: Worker `skillherz-crm.sviluppo-4bd.workers.dev`, Console `skillherz-crm.pages.dev`, auth JWKS ES256, pooler Supavisor shared, CORS catch-all /v1/*, fix trigger publish bozza, primo invio prod verificato — commit `5ff7a1d`/`f9d005a`/`1b152e5` (2026-11-17)
+Vedere `DOMANDE-APERTE.md`. Niente di urgente al momento.
+
+## Fatto di recente (ultime righe spuntate)
+
+- [x] **Kit integrazione come PDF scaricabile con prompt Claude** (jsPDF lazy-loaded, no email stub) — commit `29b6e10`/`084864f` (2026-11-17)
+- [x] **Gestione clienti da console**: GET/POST `/v1/clienti`, tab Clienti, selector + creazione inline in NuovoSito (zero SQL per onboardare un cliente terzo) — commit `85c9033` (2026-11-17)
+- [x] **Convivenza landing orientamento live**: PR #1 su `skillherz-landing` merged, seconda fetch fire-and-forget verso CRM, primo invio shadow registrato — commit landing `d9d7f13` (2026-11-17)
+- [x] **CORS catch-all `/v1/*`** nel Worker: fissa i preflight falliti degli endpoint della console deployati — commit `f9d005a` (2026-11-17)
+- [x] **Fase 3 deploy prod end-to-end**: Worker `skillherz-crm.sviluppo-4bd.workers.dev`, Console `skillherz-crm.pages.dev`, auth JWKS ES256, pooler Supavisor shared, fix trigger publish bozza, primo invio prod verificato — commit `5ff7a1d`/`1b152e5` (2026-11-17)
 - [x] Playbook deploy-prod.md + schema-crm aggiornato con 5 tabelle nuove — commit `3d66f5d`/`83714d2` (2026-10-26)
 - [x] Fase 7 completa (locale): builder sito+modulo+versione+pubblica+chiavi+kit stub + crm.kit_inviati, UI DettaglioModulo con tutte le mutazioni — commit `02d9752`/`79f5a18`/`fa476be`/`f4c0ab0` (2026-10-26)
 - [x] Fase 6 completa: policy privacy D5 + gestione membri con onboarding automatico via email + vista Moduli + eventi audit timeline — commit `02029ce`/`f4704b5`/`02d9752`/`caeb309` (2026-10-26)
