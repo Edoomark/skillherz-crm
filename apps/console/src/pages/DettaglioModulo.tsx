@@ -11,6 +11,7 @@ import {
   type RispostaKit,
   type VersioneModulo,
 } from "../api";
+const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
 type Props = {
   moduloId: string;
@@ -60,99 +61,133 @@ export function DettaglioModulo({ moduloId, onIndietro }: Props): JSX.Element {
 
       <SezioneVersioni moduloId={moduloId} versioni={versioni} />
       <SezioneChiavi moduloId={moduloId} chiavi={chiavi} />
-      <SezioneKit moduloId={moduloId} />
+      <SezioneKit
+        moduloId={moduloId}
+        modulo={modulo}
+        versioni={versioni}
+        chiavi={chiavi}
+      />
     </div>
   );
 }
 
-function SezioneKit({ moduloId }: { moduloId: string }): JSX.Element {
-  const qc = useQueryClient();
-  const [mostraForm, setMostraForm] = useState(false);
+function SezioneKit({
+  moduloId,
+  modulo,
+  versioni,
+  chiavi,
+}: {
+  moduloId: string;
+  modulo: RispostaDettaglioModulo["modulo"];
+  versioni: VersioneModulo[];
+  chiavi: ChiaveModulo[];
+}): JSX.Element {
   const q = useQuery({
     queryKey: ["kit", moduloId],
     queryFn: async () => apiGet<RispostaKit>("/v1/moduli/" + moduloId + "/kit"),
   });
-  const [email, setEmail] = useState("");
-  const [nome, setNome] = useState("");
-  const invia = useMutation({
-    mutationFn: async () =>
-      apiPost<{ ok: true }>("/v1/moduli/" + moduloId + "/invia-kit", {
-        email_destinatario: email,
-        nome_destinatario: nome || undefined,
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["kit", moduloId] });
-      setEmail("");
-      setNome("");
-      setMostraForm(false);
-    },
-  });
+  const [mostraPicker, setMostraPicker] = useState(false);
+  const [chiaveId, setChiaveId] = useState("");
+
+  const chiaviAttive = chiavi.filter((c) => c.stato === "attiva");
+  const versioneAttiva = versioni.find((v) => v.attiva) ?? null;
+
+  const [scaricamentoInCorso, setScaricamentoInCorso] = useState(false);
+  async function scarica(): Promise<void> {
+    const chiave = chiaviAttive.find((c) => c.id === chiaveId);
+    if (!chiave || !versioneAttiva) return;
+    setScaricamentoInCorso(true);
+    try {
+      // Lazy-load: jsPDF e' ~300 KB, non lo carichiamo finche' non serve.
+      const { generaKitPdf } = await import("./kit-pdf");
+      generaKitPdf({
+        modulo_nome: modulo.nome,
+        sito_nome: modulo.sito_nome,
+        cliente_nome: modulo.cliente_nome,
+        endpoint: (API_BASE || window.location.origin) + "/v1/submit",
+        chiave: chiave.valore,
+        ambiente: chiave.ambiente,
+        consenso_versione: versioneAttiva.consenso_privacy_versione,
+        campi_specifici: versioneAttiva.campi,
+        richiede_maggiore_14: versioneAttiva.richiede_maggiore_14,
+      });
+    } finally {
+      setScaricamentoInCorso(false);
+    }
+  }
+
   const kit = q.data?.kit ?? [];
+  const puoScaricare = versioneAttiva && chiaviAttive.length > 0;
 
   return (
     <section className="bg-white border border-slate-200 rounded-md p-5">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium">Kit integrazione ({kit.length})</h3>
+        <h3 className="font-medium">Kit integrazione</h3>
         <button
-          onClick={() => setMostraForm((v) => !v)}
-          className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
+          onClick={() => setMostraPicker((v) => !v)}
+          disabled={!puoScaricare}
+          className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50 disabled:no-underline"
         >
-          {mostraForm ? "chiudi" : "+ invia kit"}
+          {mostraPicker ? "chiudi" : "↓ scarica kit PDF"}
         </button>
       </div>
 
-      {mostraForm && (
+      {!puoScaricare && (
+        <div className="mt-3 text-xs text-slate-500">
+          {!versioneAttiva
+            ? "Prima pubblica una versione, poi potrai generare il kit."
+            : "Prima crea almeno una chiave attiva, poi potrai generare il kit."}
+        </div>
+      )}
+
+      {mostraPicker && puoScaricare && (
         <div className="mt-3 border border-slate-200 rounded-md p-4 bg-slate-50 space-y-3">
-          <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
-            Fase 5 produzione: l'invio sara' via Resend. Per ora e' uno stub:
-            la riga viene creata con esito <code>simulato</code> e il corpo
-            logga su console del Worker.
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-sm font-medium text-slate-700">Email</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="dev@cliente.it"
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block">
-              <span className="text-sm font-medium text-slate-700">
-                Nome (opz.)
-              </span>
-              <input
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
-              />
-            </label>
-          </div>
-          {invia.error && (
-            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">
-              {invia.error instanceof Error ? invia.error.message : "errore"}
-            </div>
-          )}
+          <p className="text-xs text-slate-600">
+            Il PDF contiene endpoint, chiave, campi attesi, snippet
+            copia-incolla per HTML puro e un <strong>prompt pronto per Claude</strong>{" "}
+            (o altro AI assistant) che lo sviluppatore del sito puo' incollare
+            per ottenere l'integrazione nel proprio codice.
+          </p>
+          <label className="block">
+            <span className="text-sm font-medium text-slate-700">
+              Chiave da includere nel kit
+            </span>
+            <select
+              value={chiaveId}
+              onChange={(e) => setChiaveId(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">— seleziona —</option>
+              {chiaviAttive.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.ambiente} · {c.valore.slice(0, 14)}…
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="flex gap-2">
             <button
-              onClick={() => invia.mutate()}
-              disabled={invia.isPending || !email}
+              onClick={() => void scarica()}
+              disabled={!chiaveId || scaricamentoInCorso}
               className="bg-slate-900 text-white rounded-md px-3 py-1.5 text-sm hover:bg-slate-800 disabled:opacity-50"
             >
-              {invia.isPending ? "Invio..." : "Invia (simulato)"}
+              {scaricamentoInCorso ? "Preparazione..." : "Scarica PDF"}
             </button>
           </div>
         </div>
       )}
 
       {kit.length > 0 && (
-        <ul className="mt-3 space-y-2 text-sm">
-          {kit.map((k) => (
-            <KitRow key={k.id} kit={k} />
-          ))}
-        </ul>
+        <>
+          <div className="mt-4 text-xs font-medium text-slate-500">
+            Storico invii kit (via email, legacy — oggi stub)
+          </div>
+          <ul className="mt-2 space-y-2 text-sm">
+            {kit.map((k) => (
+              <KitRow key={k.id} kit={k} />
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
