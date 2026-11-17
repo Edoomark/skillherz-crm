@@ -5,9 +5,9 @@
 
 **Ultimo aggiornamento:** 2026-11-17
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
-**Ultimo commit tecnico:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
-**Fasi piano:** 1 ✅, 2 ✅, 3 ⏳ in corso (deploy Worker + console fatti, auth JWKS attiva, primo modulo da UI in corso), 5 ✅ locale, 6 ✅, 7 ✅ locale.
+**Ultimo commit:** `1b152e5 fix(db): consenti publish di versione bozza (NULL -> timestamp)`
+**Ultimo commit tecnico:** `1b152e5 fix(db): consenti publish di versione bozza (NULL -> timestamp)`
+**Fasi piano:** 1 ✅, 2 ✅, 3 ✅ (deploy prod end-to-end, primo invio verificato), 5 ✅ locale, 6 ✅, 7 ✅ locale.
 
 ## URL produzione
 
@@ -23,7 +23,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 | Postgres | `127.0.0.1:54532` | utente `postgres` / `postgres` (admin), ruolo app `crm_api` / `crm_api_locale` |
 | Supabase Studio | http://127.0.0.1:54533 | schema `crm` → 6 tabelle |
 | Mailpit (SMTP test) | http://127.0.0.1:54534 | non usato nella Fase 2 |
-| Worker CRM | http://localhost:8787 | wrangler dev, port 8787 (richiede `SUPABASE_JWT_SECRET` in .dev.vars) |
+| Worker CRM | http://localhost:8787 | wrangler dev, port 8787 (richiede `SUPABASE_URL` in .dev.vars) |
 | Console | http://localhost:5173 | `pnpm dev:console` (proxy /v1 → 8787) |
 
 **Chiavi test seedate in locale** (via `pnpm seed:dev`, stabili tra reset):
@@ -36,7 +36,7 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 
 - Schema `crm` completo (**11 tabelle operative**: `clienti`, `siti`, `moduli`, `moduli_versioni`, `chiavi`, `invii`, `consensi_minori`, `membri`, `eventi`, `policy_versioni`, `kit_inviati`) + `schema_migrations` del tool + vincoli + trigger di immutabilita' su eventi/moduli_versioni/policy_versioni
 - Ruolo `crm_api` con accesso solo a schema `crm`
-- `apps/api`: 20+ endpoint — `POST /v1/submit`, flusso consenso `/v1/consenso/:token` (GET+POST), `GET /v1/me`, lista/scheda/edit/eventi `/v1/invii`, `GET /v1/siti`, dettaglio+builder `/v1/moduli/:id`, `POST /v1/moduli/:id/{versioni,pubblica,chiavi,invia-kit}`, `PATCH /v1/chiavi/:id`, kit storico `/v1/moduli/:id/kit`, policy `/v1/policies` + pubblico `/v1/policy/:nome`, membri `/v1/membri`. **Vitest 72/72** verde
+- `apps/api`: 20+ endpoint — `POST /v1/submit`, flusso consenso `/v1/consenso/:token` (GET+POST), `GET /v1/me`, lista/scheda/edit/eventi `/v1/invii`, `GET /v1/siti`, dettaglio+builder `/v1/moduli/:id`, `POST /v1/moduli/:id/{versioni,pubblica,chiavi,invia-kit}`, `PATCH /v1/chiavi/:id`, kit storico `/v1/moduli/:id/kit`, policy `/v1/policies` + pubblico `/v1/policy/:nome`, membri `/v1/membri`. Auth JWKS ES256 + CORS catch-all `/v1/*`. **Vitest 73/73** verde
 - `apps/console`: React 18 + Vite + Tailwind + TanStack Query. 5 viste principali — **Contatti** (lista+scheda+timeline eventi), **Moduli** (dettaglio con versioni+chiavi+kit, pulsante nuovo sito+modulo, builder versione+chiavi, invia kit), **Policy** (versioni privacy+termini con editor markdown), **Membri** (CRUD con onboarding), **NuovoSito**. Build 463KB (126KB gz)
 - Script: `pnpm seed:dev` (dati stabili locali), `pnpm scadenza:consensi` (cron Fase 5 stub), `pnpm migrate:{up,status,mark}` (D1)
 - `packages/schemi`: `SchemaPayloadInvio`, `separaDatiSpecifici`, **Vitest 14/14** verde
@@ -44,22 +44,23 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
 - `scripts/seed-dev.ts` + `pnpm seed:dev`: dev stack riproducibile in un comando (3 moduli, 3 chiavi test stabili)
 
-## In corso (Fase 3 — deploy produzione)
+## Fase 3 — deploy produzione: CHIUSA (2026-11-17)
 
-Deploy in sessione. Fatto:
-- Worker `skillherz-crm` su `https://skillherz-crm.sviluppo-4bd.workers.dev` — `/health` 200.
-- Secrets Worker: `DATABASE_URL` (shared Supavisor con `crm_api.gpjojdkxunfouypijfki`), `SUPABASE_URL`.
-- Password postgres DB resettata; password `crm_api` impostata via SQL Editor; `grant connect on database postgres to crm_api` applicato.
-- Migrazioni prod: `pnpm migrate:up` → 9/9 applicate, `crm.*` creato con 12 tabelle.
-- Seed minimo prod: cliente Edoomark + sito landingpage.skillherz.com + membro sviluppo@edoomark.com (`sviluppo`+`approvatore`).
-- Refactor auth: `verify HS256` → `jose.jwtVerify` + JWKS (ES256). Test 72/72 verde.
+End-to-end verificato in sessione:
+- Worker `skillherz-crm.sviluppo-4bd.workers.dev` — `/health` 200, CORS /v1/* ok.
+- Console Pages `skillherz-crm.pages.dev` — login OK con account Supabase Auth condiviso.
+- Secrets Worker: `DATABASE_URL` (shared Supavisor `crm_api.gpjojdkxunfouypijfki`) + `SUPABASE_URL`.
+- Migrazioni prod: 10 applicate (9 iniziali + fix publish-bozza), 12 tabelle `crm.*`.
+- Seed prod: cliente Edoomark + sito `landingpage.skillherz.com` + membri `sviluppo@edoomark.com` e `marcoferrari.wk@gmail.com` (`sviluppo`+`approvatore`).
+- Primo modulo creato da UI (`Prova` → `orientamento`), pubblicato, chiave `pub_test_*` generata.
+- **Primo `POST /v1/submit` reale ok** (Mario Rossi, `stato=nuovo`, `prova=true`).
 
-**Prossimo:** push su `main` → redeploy Worker con codice JWKS → deploy console (Pages) → primo modulo da UI.
+**Prossimo**: integrare snippet nelle landing reali (`Edoomark/skillherz-landing`), 2 settimane di convivenza con Apps Script, poi spegnere il vecchio.
 
 ## Blocchi attivi
 
-- Localmente Supabase CLI emette ancora HS256, quindi il flusso login console con `wrangler dev` + Supabase locale non si valida. Non blocca: test coperti, collaudo auth in prod.
-- Residuo in DB locale: modulo scollegato `studenti_smoke` + righe test varie (non interferiscono con seed/test; spariscono al prossimo `pnpm db:reset`).
+- Localmente Supabase CLI emette ancora HS256: il flusso login console con `wrangler dev` + Supabase locale non si valida. Non blocca: test coperti, auth collaudata in prod.
+- Residuo in DB locale: modulo scollegato `studenti_smoke` + righe test varie (non interferiscono; spariscono al prossimo `pnpm db:reset`).
 
 ## Note di sessione
 

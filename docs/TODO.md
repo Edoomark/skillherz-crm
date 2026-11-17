@@ -5,7 +5,13 @@
 
 ## Priorita' 1 — prossimo commit
 
-(vuoto: tutte le Fasi locali sono chiuse. Fase 3 = azioni utente, documentate in `docs/riferimento/deploy-prod.md`.)
+(vuoto: Fase 3 deploy produzione chiusa. Smoke test end-to-end OK il 2026-11-17.)
+
+## Priorita' 1-bis — dopo deploy prod (convivenza landing)
+
+- [ ] Creare chiave `pub_live_...` quando si collegherà la prima landing reale
+- [ ] Integrare snippet (`docs/riferimento/snippet-landing.md`) in `Edoomark/skillherz-landing/orientamento/index.html`
+- [ ] Monitorare 2 settimane di convivenza Apps Script + CRM, poi spegnere Apps Script una landing alla volta
 
 ## Priorita' 2 (migliorie, non bloccanti)
 
@@ -22,6 +28,7 @@ Vedere `DOMANDE-APERTE.md`. Niente di urgente nella Fase 2 corrente.
 
 ## Fatto di recente (ultime 5 righe spuntate)
 
+- [x] **Fase 3 deploy prod end-to-end**: Worker `skillherz-crm.sviluppo-4bd.workers.dev`, Console `skillherz-crm.pages.dev`, auth JWKS ES256, pooler Supavisor shared, CORS catch-all /v1/*, fix trigger publish bozza, primo invio prod verificato — commit `5ff7a1d`/`f9d005a`/`1b152e5` (2026-11-17)
 - [x] Playbook deploy-prod.md + schema-crm aggiornato con 5 tabelle nuove — commit `3d66f5d`/`83714d2` (2026-10-26)
 - [x] Fase 7 completa (locale): builder sito+modulo+versione+pubblica+chiavi+kit stub + crm.kit_inviati, UI DettaglioModulo con tutte le mutazioni — commit `02d9752`/`79f5a18`/`fa476be`/`f4c0ab0` (2026-10-26)
 - [x] Fase 6 completa: policy privacy D5 + gestione membri con onboarding automatico via email + vista Moduli + eventi audit timeline — commit `02029ce`/`f4704b5`/`02d9752`/`caeb309` (2026-10-26)
