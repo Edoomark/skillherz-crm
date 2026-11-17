@@ -5,8 +5,8 @@
 
 **Ultimo aggiornamento:** 2026-11-17
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** (da fare) `feat(api): auth console via JWKS asimmetrica`
-**Ultimo commit tecnico:** (stesso)
+**Ultimo commit:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
+**Ultimo commit tecnico:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
 **Fasi piano:** 1 ✅, 2 ✅, 3 ⏳ in corso (deploy Worker fatto, migrazioni + seed prod fatti, console da deployare), 5 ✅ locale, 6 ✅, 7 ✅ locale.
 
 ## Dev stack locale
