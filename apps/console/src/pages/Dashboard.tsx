@@ -7,6 +7,7 @@ import { Moduli } from "./Moduli";
 import { DettaglioModulo } from "./DettaglioModulo";
 import { Policy } from "./Policy";
 import { Membri } from "./Membri";
+import { Clienti } from "./Clienti";
 import { NuovoSito } from "./NuovoSito";
 
 type Vista =
@@ -15,6 +16,7 @@ type Vista =
   | { tipo: "moduli" }
   | { tipo: "modulo"; id: string }
   | { tipo: "nuovo-sito" }
+  | { tipo: "clienti" }
   | { tipo: "policy" }
   | { tipo: "membri" };
 
@@ -54,6 +56,17 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
             }
           >
             Moduli
+          </button>
+          <button
+            onClick={() => setVista({ tipo: "clienti" })}
+            className={
+              "text-sm px-2 py-1 rounded " +
+              (vista.tipo === "clienti"
+                ? "bg-slate-900 text-white"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Clienti
           </button>
           <button
             onClick={() => setVista({ tipo: "policy" })}
@@ -127,6 +140,7 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
               onIndietro={() => setVista({ tipo: "moduli" })}
             />
           )}
+          {vista.tipo === "clienti" && <Clienti />}
           {vista.tipo === "policy" && <Policy />}
           {vista.tipo === "membri" && <Membri me={membro} />}
         </div>

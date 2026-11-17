@@ -246,6 +246,18 @@ export type PolicyVersione = {
 
 export type RispostaPolicies = { ok: true; versioni: PolicyVersione[] };
 
+export type Cliente = {
+  id: string;
+  nome: string;
+  ruolo_privacy: "titolare" | "responsabile";
+  riferimento_accordo: string | null;
+  note: string | null;
+  creato_il: string;
+  totale_siti: number;
+};
+
+export type RispostaClienti = { ok: true; clienti: Cliente[] };
+
 export type MembroRow = {
   id: string;
   user_id: string | null;

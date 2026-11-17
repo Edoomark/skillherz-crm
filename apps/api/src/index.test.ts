@@ -1585,6 +1585,82 @@ describe("policy privacy (D5)", () => {
   });
 });
 
+describe("GET/POST /v1/clienti (console)", () => {
+  it("GET /v1/clienti ritorna almeno Edoomark con conteggio siti", async () => {
+    const m = await creaMembro({ email: "cli-list@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/clienti",
+        { headers: { Authorization: "Bearer " + m.token } },
+        env,
+      );
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as {
+        ok: boolean;
+        clienti: {
+          id: string;
+          nome: string;
+          ruolo_privacy: string;
+          totale_siti: number;
+        }[];
+      };
+      expect(j.ok).toBe(true);
+      const edoomark = j.clienti.find((c) => c.nome === "Edoomark");
+      expect(edoomark).toBeDefined();
+      expect(edoomark!.ruolo_privacy).toBe("titolare");
+      expect(typeof edoomark!.totale_siti).toBe("number");
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/clienti crea un cliente con ruolo_privacy valido", async () => {
+    const m = await creaMembro({ email: "cli-new@example.com" });
+    const nome = "TestCliente-" + runId();
+    try {
+      const r = await app.request(
+        "/v1/clienti",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome, ruolo_privacy: "responsabile" }),
+        },
+        env,
+      );
+      expect(r.status).toBe(201);
+      const j = (await r.json()) as { ok: boolean; id: string };
+      expect(j.ok).toBe(true);
+      await sql`delete from crm.clienti where id = ${j.id}`;
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+
+  it("POST /v1/clienti con ruolo_privacy invalido → 400", async () => {
+    const m = await creaMembro({ email: "cli-bad@example.com" });
+    try {
+      const r = await app.request(
+        "/v1/clienti",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + m.token,
+          },
+          body: JSON.stringify({ nome: "X", ruolo_privacy: "pirata" }),
+        },
+        env,
+      );
+      expect(r.status).toBe(400);
+    } finally {
+      await cleanupMembro(m.user_id);
+    }
+  });
+});
+
 describe("builder: siti, moduli, versioni, pubblicazione, chiavi", () => {
   async function clienteId(): Promise<string> {
     const [c] = await sql<{ id: string }[]>`

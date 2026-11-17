@@ -10,6 +10,8 @@
 //   GET   /v1/invii/:id            — scheda dettaglio con dati_specifici + consenso minore
 //   GET   /v1/invii/:id/eventi     — timeline audit di un invio
 //   PATCH /v1/invii/:id            — aggiorna stato + note di un invio (console)
+//   GET   /v1/clienti              — elenco clienti con conteggio siti (console)
+//   POST  /v1/clienti              — crea un nuovo cliente (console)
 //   GET   /v1/siti                 — elenco siti con moduli (console)
 //   POST  /v1/siti                 — crea un nuovo sito (console)
 //   POST  /v1/siti/:id/moduli      — crea un nuovo modulo per un sito (console)
@@ -1311,6 +1313,131 @@ app.patch("/v1/invii/:id", async (c) => {
     );
   } catch (err) {
     console.error("patch invio error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Console: clienti (lista + crea)
+// ---------------------------------------------------------------------------
+// Chi commissiona un sito. In prima fase era solo Edoomark (`titolare`);
+// quando arrivano clienti terzi (es. Uniacque) servono qui + come opzione del
+// selettore in `/v1/siti` POST.
+
+app.get("/v1/clienti", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const clienti = await sql<
+      {
+        id: string;
+        nome: string;
+        ruolo_privacy: "titolare" | "responsabile";
+        riferimento_accordo: string | null;
+        note: string | null;
+        creato_il: Date;
+        totale_siti: string;
+      }[]
+    >`
+      select c.id, c.nome, c.ruolo_privacy, c.riferimento_accordo,
+             c.note, c.creato_il,
+             count(s.id) filter (where s.eliminato_il is null) as totale_siti
+      from crm.clienti c
+      left join crm.siti s on s.cliente_id = c.id
+      where c.eliminato_il is null
+      group by c.id
+      order by c.nome
+    `;
+    return c.json(
+      {
+        ok: true,
+        clienti: clienti.map((cl) => ({
+          ...cl,
+          creato_il: cl.creato_il.toISOString(),
+          totale_siti: Number(cl.totale_siti),
+        })),
+      },
+      200,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("get clienti error", err);
+    return c.json(
+      { ok: false, error: "errore interno" },
+      500,
+      corsHeadersConsole(origin),
+    );
+  } finally {
+    await sql.end({ timeout: 5 }).catch(() => undefined);
+  }
+});
+
+app.post("/v1/clienti", async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const guard = await autorizzaConsole(c);
+  if (!guard.ok) {
+    return c.json(
+      { ok: false, error: guard.error },
+      guard.status,
+      corsHeadersConsole(origin),
+    );
+  }
+  const sql = guard.sql;
+  try {
+    const body = (await c.req.json().catch(() => null)) as {
+      nome?: string;
+      ruolo_privacy?: string;
+      riferimento_accordo?: string;
+      note?: string;
+    } | null;
+    const nome = body?.nome?.trim();
+    const ruoloPrivacy = body?.ruolo_privacy;
+    if (!nome) {
+      return c.json(
+        { ok: false, error: "nome obbligatorio" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    if (ruoloPrivacy !== "titolare" && ruoloPrivacy !== "responsabile") {
+      return c.json(
+        { ok: false, error: "ruolo_privacy deve essere 'titolare' o 'responsabile'" },
+        400,
+        corsHeadersConsole(origin),
+      );
+    }
+    const [cliente] = await sql<{ id: string }[]>`
+      insert into crm.clienti (nome, ruolo_privacy, riferimento_accordo, note)
+      values (${nome}, ${ruoloPrivacy},
+              ${body?.riferimento_accordo?.trim() || null},
+              ${body?.note?.trim() || null})
+      returning id
+    `;
+    await logEvento(sql, guard.membro.id, "cliente", cliente!.id, "creato", {
+      nome,
+      ruolo_privacy: ruoloPrivacy,
+    });
+    return c.json(
+      { ok: true, id: cliente!.id },
+      201,
+      corsHeadersConsole(origin),
+    );
+  } catch (err) {
+    console.error("post cliente error", err);
     return c.json(
       { ok: false, error: "errore interno" },
       500,
