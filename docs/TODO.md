@@ -12,6 +12,7 @@
 
 ## Priorita' 2 (migliorie console / API)
 
+- [ ] **Allineare grafica console al design system Skillherz**: palette gradient blue/purple/pink + font Plus Jakarta Sans + radius/spacing coerenti con le landing (`skillherz-landing/orientamento/index.html` come riferimento). Oggi la console usa lo slate neutro Tailwind: funzionale ma dissonante rispetto al resto dell'ambiente digitale Skillherz. Tocca `apps/console/tailwind.config.js` + i componenti pagina.
 - [ ] **Precompilare ID versione consenso in UI creazione versione** (`DettaglioModulo.tsx`): pattern `v<numero>-<slug-modulo>-YYYYMMDD` auto, modificabile a mano.
 - [ ] **Investigare Workers Builds del repo `skillherz-landing`**: il push su main del 17/11 non ha triggerato redeploy automatico. Deploy manuale via `npx wrangler deploy` ha funzionato. Verificare Settings → Build & Deployments → trigger.
 - [ ] Filtro per sito/modulo nella lista contatti (dropdown)
