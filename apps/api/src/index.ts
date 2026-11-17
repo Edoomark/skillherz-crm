@@ -88,6 +88,26 @@ const corsHeaders = (origin: string) => ({
 
 app.get("/health", (c) => c.json({ ok: true, servizio: "crm-api" }));
 
+// Preflight catch-all per tutti gli endpoint `/v1/*` della console.
+// Copre siti, moduli, policies, membri, chiavi e qualunque nuovo endpoint
+// che non abbia un handler OPTIONS dedicato. I preflight piu' specifici
+// (/v1/submit, /v1/me, /v1/invii, /v1/consenso/:token, /v1/policy/:nome)
+// registrati sotto hanno priorita' nella risoluzione del router.
+app.options("/v1/*", (c) => {
+  const origin = c.req.header("Origin") || "*";
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CRM-Key",
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    },
+  });
+});
+
 // Preflight: senza chiave non possiamo validare domini_ammessi. Rispondiamo
 // permissivi; la verifica vera avviene sul POST.
 app.options("/v1/submit", (c) => {
