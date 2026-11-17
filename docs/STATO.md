@@ -3,11 +3,11 @@
 > Snapshot del presente. Si legge in 30 secondi all'inizio di ogni sessione.
 > Aggiornato dopo ogni commit (REGOLE.md #1).
 
-**Ultimo aggiornamento:** 2026-10-26
+**Ultimo aggiornamento:** 2026-11-17
 **Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `3d66f5d docs: playbook deploy produzione (Fase 3 passo-passo)`
-**Ultimo commit tecnico:** `f4c0ab0 feat: kit integrazione (stub mail) + crm.kit_inviati`
-**Fasi piano:** 1 ✅, 2 ✅, 5 ✅ locale, 6 ✅, 7 ✅ locale. **Prossima: 3 (deploy prod)** — resta D6 (ripristino DB da provare) e D8 (password crm_api da generare al deploy).
+**Ultimo commit:** (da fare) `feat(api): auth console via JWKS asimmetrica`
+**Ultimo commit tecnico:** (stesso)
+**Fasi piano:** 1 ✅, 2 ✅, 3 ⏳ in corso (deploy Worker fatto, migrazioni + seed prod fatti, console da deployare), 5 ✅ locale, 6 ✅, 7 ✅ locale.
 
 ## Dev stack locale
 
@@ -39,18 +39,22 @@ Avvio: `pnpm db:start` (Supabase) + `pnpm dev:api` (Worker).
 - `docs/riferimento/snippet-landing.md`: snippet copia-incolla per il doppio invio nelle landing HTML pure, con mapping campi per orientamento/imprese/talentmatching
 - `scripts/seed-dev.ts` + `pnpm seed:dev`: dev stack riproducibile in un comando (3 moduli, 3 chiavi test stabili)
 
-## In corso (prossimo commit)
+## In corso (Fase 3 — deploy produzione)
 
-(nessun task tecnico locale sbloccato: Fasi 1/2/5-loc/6/7-loc chiuse.)
+Deploy in sessione. Fatto:
+- Worker `skillherz-crm` su `https://skillherz-crm.sviluppo-4bd.workers.dev` — `/health` 200.
+- Secrets Worker: `DATABASE_URL` (shared Supavisor con `crm_api.gpjojdkxunfouypijfki`), `SUPABASE_URL`.
+- Password postgres DB resettata; password `crm_api` impostata via SQL Editor; `grant connect on database postgres to crm_api` applicato.
+- Migrazioni prod: `pnpm migrate:up` → 9/9 applicate, `crm.*` creato con 12 tabelle.
+- Seed minimo prod: cliente Edoomark + sito landingpage.skillherz.com + membro sviluppo@edoomark.com (`sviluppo`+`approvatore`).
+- Refactor auth: `verify HS256` → `jose.jwtVerify` + JWKS (ES256). Test 72/72 verde.
 
-**Prossima azione = utente:** vedi `docs/riferimento/deploy-prod.md` per il deploy di produzione passo-passo. Punti aperti: D6 (test ripristino DB) e D8 (generazione password `crm_api`) sono operativi, da fare al momento del deploy.
+**Prossimo:** push su `main` → redeploy Worker con codice JWKS → deploy console (Pages) → primo modulo da UI.
 
 ## Blocchi attivi
 
-- **Fase 3 (deploy produzione):** azioni D6 + D8 (vedi `DOMANDE-APERTE.md`). D1/D2/D5/D7 chiuse.
+- Localmente Supabase CLI emette ancora HS256, quindi il flusso login console con `wrangler dev` + Supabase locale non si valida. Non blocca: test coperti, collaudo auth in prod.
 - Residuo in DB locale: modulo scollegato `studenti_smoke` + righe test varie (non interferiscono con seed/test; spariscono al prossimo `pnpm db:reset`).
-
-Finche' questi non sono chiusi, lavoriamo in locale e sulla Fase 2.
 
 ## Note di sessione
 

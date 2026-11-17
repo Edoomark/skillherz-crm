@@ -13,7 +13,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
-import { sign } from "hono/jwt";
+import { SignJWT, exportJWK, generateKeyPair, type JWK } from "jose";
 import app from "./index";
 
 const DATABASE_URL =
@@ -24,12 +24,20 @@ const CHIAVE_TEST = "pub_test_1e18dfee262b56e1cbfd86b3e3b56489";
 const VERSIONE_TEST = "v1-orient-20261026";
 const CHIAVE_STUDENTI = "pub_test_5ebe2294ecd0e0f08eab7690d2a6ee69";
 const VERSIONE_STUDENTI = "v1-studenti-20261026";
-const SUPABASE_JWT_SECRET =
-  "super-secret-jwt-token-with-at-least-32-characters-long";
+// URL finto. In beforeAll intercettiamo `fetch` per servire la JWKS locale
+// (keypair ES256 generato al volo). Il Worker pensa di parlare con Supabase.
+const SUPABASE_URL = "https://test.supabase.local";
+const KID = "test-key-1";
+const KID_SCONOSCIUTO = "test-unknown-key";
+// Chiave privata usata per firmare i token "buoni". Esportata la pubblica
+// come JWK + servita dalla fetch mock.
+let chiavePrivata!: Parameters<SignJWT["sign"]>[0];
+// Keypair "sconosciuta": firma token non verificabili, per il caso 401.
+let chiaveSconosciuta!: Parameters<SignJWT["sign"]>[0];
 
 const sql = postgres(DATABASE_URL_ADMIN, { max: 1, prepare: false });
 
-const env = { DATABASE_URL, SUPABASE_JWT_SECRET };
+const env = { DATABASE_URL, SUPABASE_URL };
 
 function runId(): string {
   return "test-" + Math.random().toString(36).slice(2, 10);
@@ -67,6 +75,36 @@ beforeAll(async () => {
         " non trovata in crm.chiavi. Esegui `pnpm db:reset` oppure applica il seed.",
     );
   }
+
+  // Keypair ES256 per firmare i token di test + JWKS servita via fetch mock.
+  const kpBuona = await generateKeyPair("ES256", { extractable: true });
+  chiavePrivata = kpBuona.privateKey;
+  const jwkPubblica = (await exportJWK(kpBuona.publicKey)) as JWK;
+  const jwks = {
+    keys: [{ ...jwkPubblica, alg: "ES256", kid: KID, use: "sig" }],
+  };
+
+  const kpSconosciuta = await generateKeyPair("ES256", { extractable: true });
+  chiaveSconosciuta = kpSconosciuta.privateKey;
+
+  const jwksUrl = SUPABASE_URL + "/auth/v1/.well-known/jwks.json";
+  const fetchOriginale = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = (async (input: unknown, init?: unknown) => {
+    const url =
+      input instanceof Request
+        ? input.url
+        : input instanceof URL
+          ? input.toString()
+          : String(input);
+    if (url === jwksUrl) {
+      return new Response(JSON.stringify(jwks), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return fetchOriginale(input as any, init as any);
+  }) as typeof fetch;
 });
 
 afterAll(async () => {
@@ -471,17 +509,15 @@ describe("POST /v1/consenso/:token", () => {
 // ---------------------------------------------------------------------------
 
 async function jwtPer(sub: string): Promise<string> {
-  // JWT come lo emette Supabase: `sub` = user_id, `role` = 'authenticated',
-  // scadenza lontana. L'API verifica solo la firma HS256 e `sub`.
-  return sign(
-    {
-      sub,
-      role: "authenticated",
-      exp: Math.floor(Date.now() / 1000) + 3600,
-    },
-    SUPABASE_JWT_SECRET,
-    "HS256",
-  );
+  // JWT come lo emette Supabase (JWT Signing Keys asimmetrici):
+  // alg ES256 + kid che corrisponde alla JWKS mockata.
+  return new SignJWT({ role: "authenticated" })
+    .setProtectedHeader({ alg: "ES256", kid: KID })
+    .setSubject(sub)
+    .setIssuer(SUPABASE_URL + "/auth/v1")
+    .setAudience("authenticated")
+    .setExpirationTime("1h")
+    .sign(chiavePrivata);
 }
 
 async function creaMembro(opts: {
@@ -559,12 +595,14 @@ describe("GET /v1/me (console)", () => {
     }
   });
 
-  it("JWT firmato con secret sbagliato → 401", async () => {
-    const token = await sign(
-      { sub: "qualunque", exp: Math.floor(Date.now() / 1000) + 3600 },
-      "chiave-sbagliata-sbagliata-sbagliata-sbagliata",
-      "HS256",
-    );
+  it("JWT firmato con chiave non nella JWKS → 401", async () => {
+    const token = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: KID_SCONOSCIUTO })
+      .setSubject("qualunque")
+      .setIssuer(SUPABASE_URL + "/auth/v1")
+      .setAudience("authenticated")
+      .setExpirationTime("1h")
+      .sign(chiaveSconosciuta);
     const r = await app.request(
       "/v1/me",
       { headers: { Authorization: "Bearer " + token } },
@@ -1194,15 +1232,16 @@ describe("membri console (gestione + onboarding automatico)", () => {
       // Un utente auth con quella email arriva per la prima volta.
       // Il JWT contiene sub (nuovo) + email.
       const userId = crypto.randomUUID();
-      const token = await sign(
-        {
-          sub: userId,
-          email: nuovaEmail,
-          exp: Math.floor(Date.now() / 1000) + 3600,
-        },
-        SUPABASE_JWT_SECRET,
-        "HS256",
-      );
+      const token = await new SignJWT({
+        role: "authenticated",
+        email: nuovaEmail,
+      })
+        .setProtectedHeader({ alg: "ES256", kid: KID })
+        .setSubject(userId)
+        .setIssuer(SUPABASE_URL + "/auth/v1")
+        .setAudience("authenticated")
+        .setExpirationTime("1h")
+        .sign(chiavePrivata);
       const r = await app.request(
         "/v1/me",
         { headers: { Authorization: "Bearer " + token } },

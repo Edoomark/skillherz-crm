@@ -39,7 +39,7 @@
 // del vecchio per mostrare qualcosa all'utente: il nuovo e' fire-and-forget.
 
 import { Hono } from "hono";
-import { verify } from "hono/jwt";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import postgres from "postgres";
 import {
   SchemaPayloadInvio,
@@ -49,10 +49,29 @@ import {
 type Env = {
   Bindings: {
     DATABASE_URL: string;
-    /** JWT secret del progetto Supabase. In locale: default del CLI. */
-    SUPABASE_JWT_SECRET: string;
+    /** URL base del progetto Supabase (es. `https://<ref>.supabase.co`).
+     *  Da qui si deriva JWKS + issuer per validare i JWT asimmetrici. */
+    SUPABASE_URL: string;
   };
 };
+
+// Cache della JWKS per isolate: una entry per SUPABASE_URL distinto.
+// `createRemoteJWKSet` gia' fa caching interno con refresh automatico.
+const jwksPerUrl = new Map<
+  string,
+  ReturnType<typeof createRemoteJWKSet>
+>();
+
+function jwksSetPer(supabaseUrl: string) {
+  let set = jwksPerUrl.get(supabaseUrl);
+  if (!set) {
+    set = createRemoteJWKSet(
+      new URL(supabaseUrl.replace(/\/$/, "") + "/auth/v1/.well-known/jwks.json"),
+    );
+    jwksPerUrl.set(supabaseUrl, set);
+  }
+  return set;
+}
 
 const SECONDI_MIN_COMPILAZIONE = 3;
 
@@ -628,7 +647,7 @@ type MembroAutorizzato = {
 
 async function autorizzaConsole(
   c: {
-    env: { DATABASE_URL: string; SUPABASE_JWT_SECRET: string };
+    env: { DATABASE_URL: string; SUPABASE_URL: string };
     req: { header: (name: string) => string | undefined };
   },
 ): Promise<
@@ -641,12 +660,14 @@ async function autorizzaConsole(
   }
   const jwt = auth.slice("Bearer ".length);
 
+  const base = c.env.SUPABASE_URL.replace(/\/$/, "");
   let payload: { sub?: string; email?: string };
   try {
-    payload = (await verify(jwt, c.env.SUPABASE_JWT_SECRET, "HS256")) as {
-      sub?: string;
-      email?: string;
-    };
+    const verified = await jwtVerify(jwt, jwksSetPer(c.env.SUPABASE_URL), {
+      issuer: base + "/auth/v1",
+      audience: "authenticated",
+    });
+    payload = verified.payload as { sub?: string; email?: string };
   } catch {
     return { ok: false, status: 401, error: "token non valido" };
   }

@@ -34,13 +34,26 @@ select rolname, rolcanlogin from pg_roles where rolname = 'crm_api';
 
 > Deploy successivi: il ruolo esiste gia', usa `alter role crm_api with password '<...>';` per ruotare la password.
 
-Poi componi la stringa di connessione (tenendola solo nella clipboard):
+Poi componi la stringa di connessione (tenendola solo nella clipboard). Supabase ha due pooler:
+
+- **Dedicated pooler** (`db.<ref>.supabase.co:6543`): IPv6 by default. Funziona dai Cloudflare Workers (IPv6 outbound). Dalla tua macchina serve IPv6 sulla rete, altrimenti DNS risolve `ENOTFOUND`.
+- **Shared Supavisor pooler** (`aws-0-<region>.pooler.supabase.com:6543`): IPv4-friendly. Lo trovi accendendo il toggle **"Use IPv4 connection"** nel pannello "Connect to your project" del Dashboard. Richiede username nel formato `<role>.<project-ref>`.
+
+Entrambi funzionano da Workers. **Scelta raccomandata: shared Supavisor**, cosi' la stessa stringa gira anche dalla macchina locale (`pnpm migrate:up`).
+
+Formato finale con shared pooler:
 
 ```
-postgresql://crm_api:<INCOLLA_QUI>@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?sslmode=require
+postgresql://crm_api.<project-ref>:<INCOLLA_QUI>@aws-0-<region>.pooler.supabase.com:6543/postgres
 ```
 
-> **Nota pooler:** Supabase Pro espone il pooler Supavisor sulla porta 6543. L'host corretto e' sotto Settings → Database → Connection pooling. Il Worker usa questa stringa perche' `postgres` driver + Workers va meglio con il pooler che con la connessione diretta.
+Esempio con il nostro project ref:
+
+```
+postgresql://crm_api.gpjojdkxunfouypijfki:<INCOLLA_QUI>@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
+```
+
+> **Attenzione password:** se contiene `+`, `/`, `=`, `#`, `@`, `:` devi URL-encode. Per evitare il problema usa `openssl rand -hex 32` invece di `-base64 48`: produce solo `[a-f0-9]`.
 
 ## 2. Collega repo a Cloudflare Workers
 
@@ -64,11 +77,16 @@ cd apps/api
 pnpm wrangler login
 pnpm wrangler secret put DATABASE_URL
 # Incolla la stringa di connessione del passo 1
-pnpm wrangler secret put SUPABASE_JWT_SECRET
-# Prendilo da Dashboard Supabase → Settings → API → JWT Secret
+pnpm wrangler secret put SUPABASE_URL
+# Es.: https://gpjojdkxunfouypijfki.supabase.co (senza slash finale).
+# Da qui il Worker scarica la JWKS per validare i JWT asimmetrici
+# emessi da Supabase Auth (ES256 via `/auth/v1/.well-known/jwks.json`).
 ```
 
-Ora il Worker ha quello che gli serve.
+> **Nota:** la vecchia env `SUPABASE_JWT_SECRET` (HS256 condiviso) non e' piu'
+> usata. Supabase ha migrato ai JWT Signing Keys asimmetrici (ECC P-256) e
+> il Worker valida via JWKS. Riferimento: `apps/api/src/index.ts`
+> funzione `autorizzaConsole` + modulo `jose`.
 
 ## 4. Prima applicazione delle migrazioni in produzione
 

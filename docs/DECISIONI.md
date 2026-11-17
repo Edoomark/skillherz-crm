@@ -92,4 +92,14 @@ Perche': il DB deve tenere anche se l'API ha un bug. Chi legge il payload non pu
 
 ## 2026-10-26 · Governance: 6 file in `docs/` + materiale di riferimento
 `REGOLE.md` (operative), `PIANO.md` (fasi), `STATO.md` (snapshot), `TODO.md` (prossime azioni), `DECISIONI.md` (questo file), `DOMANDE-APERTE.md` (sez. 9 e dubbi).
+
+## 2026-11-17 · Auth console via JWKS asimmetrica (aggiorna D3)
+Supabase ha migrato il nostro progetto ai **JWT Signing Keys asimmetrici** (ECC P-256 corrente, HS256 legacy "previous"). Il Worker ora valida i JWT via `jose.jwtVerify` + `createRemoteJWKSet(<SUPABASE_URL>/auth/v1/.well-known/jwks.json)`, con issuer `https://<ref>.supabase.co/auth/v1` e audience `authenticated`. Cache JWKS per isolate (`jose` gestisce refresh automatico). Env `SUPABASE_JWT_SECRET` rimossa, sostituita da `SUPABASE_URL`.
+Perche': i nuovi access token emessi da Supabase Auth sono firmati ES256, non piu' HS256 condiviso. Allineare al modello corrente di Supabase evita di dover "forzare" il progetto indietro su HS256 (deprecato) e e' robusto a rotazioni future della signing key.
+Caveat: in locale Supabase CLI emette ancora HS256 → il Worker locale con `wrangler dev` non valida token presi dal Supabase locale. Non blocca lo sviluppo: il flusso console autenticato si collauda in prod. Allinato `DECISIONI.md` D3 originale (login via Supabase Auth) senza cambiarne la sostanza.
+
+## 2026-11-17 · DATABASE_URL su pooler shared Supavisor (non dedicated)
+Il Worker + il tool di migrazione usano la stringa shared Supavisor: `postgresql://<role>.<project-ref>@aws-0-<region>.pooler.supabase.com:6543/postgres`. Alternativa dedicated pooler `db.<ref>.supabase.co:6543` scartata: risponde solo IPv6, blocca `pnpm migrate:up` da macchine senza IPv6.
+Perche': una stringa sola per Worker runtime e tool di migrazione da laptop, nessun add-on IPv4 da acquistare, nessuna dipendenza dalla configurazione di rete locale. Il Worker da Cloudflare funziona ugualmente (IPv4+IPv6).
+Caveat: shared Supavisor richiede username `<role>.<project-ref>` (non solo `<role>`). Documentato in `docs/riferimento/deploy-prod.md` passo 1.
 Regola numero uno (esplicita del team): aggiornare `STATO.md` e `TODO.md` dopo ogni commit. Senza, io (Claude) riparto da zero ogni sessione.

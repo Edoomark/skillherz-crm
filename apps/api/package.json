@@ -12,10 +12,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@skillherz-crm/schemi": "workspace:*",
     "hono": "^4.6.0",
+    "jose": "^6.2.17",
     "postgres": "^3.4.4",
-    "zod": "^3.23.0",
-    "@skillherz-crm/schemi": "workspace:*"
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261019.1",
