@@ -12,125 +12,157 @@ export type DatiKit = {
   richiede_maggiore_14: boolean;
 };
 
-const MARGIN = 15;
+// Geometria pagina (mm, A4 portrait).
 const PAGE_W = 210;
 const PAGE_H = 297;
+const MARGIN = 18;
 const MAX_W = PAGE_W - MARGIN * 2;
 
-type Scrittore = {
-  doc: jsPDF;
-  y: number;
-};
+// Altezze linea (mm) ottenute empiricamente perche' siano sopra la font ascender
+// e non si sovrappongano. Valori per 10pt body / 8pt code.
+const LH_BODY = 4.6;
+const LH_CODE = 3.4;
 
-function nuovoScrittore(doc: jsPDF): Scrittore {
-  return { doc, y: MARGIN };
+type Writer = { doc: jsPDF; y: number };
+
+function nuovaPagina(w: Writer): void {
+  w.doc.addPage();
+  w.y = MARGIN;
 }
 
-function spazio(s: Scrittore, mm: number): void {
-  s.y += mm;
-  if (s.y > PAGE_H - MARGIN) {
-    s.doc.addPage();
-    s.y = MARGIN;
+function spazio(w: Writer, mm: number): void {
+  w.y += mm;
+  if (w.y > PAGE_H - MARGIN) nuovaPagina(w);
+}
+
+function assicuraSpazio(w: Writer, mm: number): void {
+  if (w.y + mm > PAGE_H - MARGIN) nuovaPagina(w);
+}
+
+function setBody(w: Writer, bold = false, muted = false): void {
+  w.doc.setFont("helvetica", bold ? "bold" : "normal");
+  w.doc.setFontSize(10);
+  if (muted) {
+    w.doc.setTextColor(100, 116, 139);
+  } else {
+    w.doc.setTextColor(30, 41, 59);
   }
 }
 
-function h1(s: Scrittore, testo: string): void {
-  s.doc.setFont("helvetica", "bold");
-  s.doc.setFontSize(18);
-  s.doc.setTextColor(15, 23, 42);
-  s.doc.text(testo, MARGIN, s.y);
-  spazio(s, 9);
+function setCode(w: Writer): void {
+  w.doc.setFont("courier", "normal");
+  w.doc.setFontSize(8);
+  w.doc.setTextColor(30, 41, 59);
 }
 
-function h2(s: Scrittore, testo: string): void {
-  if (s.y > PAGE_H - MARGIN - 20) {
-    s.doc.addPage();
-    s.y = MARGIN;
+function righeWrap(w: Writer, testo: string, larghezza: number): string[] {
+  return w.doc.splitTextToSize(testo, larghezza) as string[];
+}
+
+function h1(w: Writer, testo: string): void {
+  w.doc.setFont("helvetica", "bold");
+  w.doc.setFontSize(18);
+  w.doc.setTextColor(15, 23, 42);
+  const righe = righeWrap(w, testo, MAX_W);
+  for (const riga of righe) {
+    assicuraSpazio(w, 8);
+    w.doc.text(riga, MARGIN, w.y);
+    w.y += 7;
   }
-  s.doc.setFont("helvetica", "bold");
-  s.doc.setFontSize(12);
-  s.doc.setTextColor(15, 23, 42);
-  s.doc.text(testo, MARGIN, s.y);
-  spazio(s, 2);
-  s.doc.setDrawColor(203, 213, 225);
-  s.doc.setLineWidth(0.3);
-  s.doc.line(MARGIN, s.y, PAGE_W - MARGIN, s.y);
-  spazio(s, 5);
+  spazio(w, 2);
+}
+
+function h2(w: Writer, testo: string): void {
+  spazio(w, 5);
+  assicuraSpazio(w, 12);
+  w.doc.setFont("helvetica", "bold");
+  w.doc.setFontSize(12);
+  w.doc.setTextColor(15, 23, 42);
+  w.doc.text(testo, MARGIN, w.y);
+  w.y += 2;
+  w.doc.setDrawColor(203, 213, 225);
+  w.doc.setLineWidth(0.3);
+  w.doc.line(MARGIN, w.y, PAGE_W - MARGIN, w.y);
+  spazio(w, 5);
 }
 
 function paragrafo(
-  s: Scrittore,
+  w: Writer,
   testo: string,
-  opts: { mono?: boolean; muted?: boolean } = {},
+  opts: { muted?: boolean; bold?: boolean } = {},
 ): void {
-  const fontName = opts.mono ? "courier" : "helvetica";
-  s.doc.setFont(fontName, "normal");
-  s.doc.setFontSize(10);
-  s.doc.setTextColor(opts.muted ? 100 : 30, opts.muted ? 116 : 41, opts.muted ? 139 : 59);
-  const righe = s.doc.splitTextToSize(testo, MAX_W) as string[];
+  setBody(w, opts.bold, opts.muted);
+  const righe = righeWrap(w, testo, MAX_W);
   for (const riga of righe) {
-    if (s.y > PAGE_H - MARGIN) {
-      s.doc.addPage();
-      s.y = MARGIN;
-    }
-    s.doc.text(riga, MARGIN, s.y);
-    s.y += opts.mono ? 4.5 : 5;
+    assicuraSpazio(w, LH_BODY);
+    w.doc.text(riga, MARGIN, w.y);
+    w.y += LH_BODY;
   }
-  s.y += 2;
+  w.y += 1.5;
 }
 
-function tabella(s: Scrittore, righe: Array<[string, string]>): void {
-  const labelW = 42;
-  s.doc.setFontSize(10);
-  for (const [label, val] of righe) {
-    if (s.y > PAGE_H - MARGIN) {
-      s.doc.addPage();
-      s.y = MARGIN;
+function tabella(w: Writer, righe: Array<[string, string]>): void {
+  const labelW = 50;
+  const valW = MAX_W - labelW - 2;
+  for (const [etichetta, valore] of righe) {
+    const righeVal = righeWrap(
+      { ...w, doc: w.doc } as Writer,
+      valore,
+      valW,
+    );
+    // calcolo il blocco per far stare la riga intera senza spezzare chiave/valore
+    const altRiga = Math.max(LH_BODY, righeVal.length * LH_BODY);
+    assicuraSpazio(w, altRiga);
+
+    w.doc.setFont("helvetica", "bold");
+    w.doc.setFontSize(9);
+    w.doc.setTextColor(71, 85, 105);
+    w.doc.text(etichetta, MARGIN, w.y);
+
+    w.doc.setFont("courier", "normal");
+    w.doc.setFontSize(9);
+    w.doc.setTextColor(15, 23, 42);
+    let localY = w.y;
+    for (const r of righeVal) {
+      w.doc.text(r, MARGIN + labelW, localY);
+      localY += LH_BODY;
     }
-    s.doc.setFont("helvetica", "bold");
-    s.doc.setTextColor(71, 85, 105);
-    s.doc.text(label, MARGIN, s.y);
-    s.doc.setFont("courier", "normal");
-    s.doc.setTextColor(15, 23, 42);
-    const vRighe = s.doc.splitTextToSize(val, MAX_W - labelW) as string[];
-    s.doc.text(vRighe[0] ?? "", MARGIN + labelW, s.y);
-    s.y += 5;
-    for (let i = 1; i < vRighe.length; i++) {
-      s.doc.text(vRighe[i]!, MARGIN + labelW, s.y);
-      s.y += 5;
-    }
+    w.y += altRiga;
   }
-  s.y += 2;
+  spazio(w, 2);
 }
 
-function blocco(s: Scrittore, codice: string): void {
-  s.doc.setFillColor(248, 250, 252);
-  s.doc.setDrawColor(203, 213, 225);
-  s.doc.setLineWidth(0.2);
-  const righe = codice.split("\n");
-  const lineHeight = 4;
-  const padding = 3;
-  const alt = righe.length * lineHeight + padding * 2;
-  if (s.y + alt > PAGE_H - MARGIN) {
-    s.doc.addPage();
-    s.y = MARGIN;
-  }
-  s.doc.rect(MARGIN, s.y, MAX_W, alt, "FD");
-  s.doc.setFont("courier", "normal");
-  s.doc.setFontSize(8);
-  s.doc.setTextColor(30, 41, 59);
-  let yRiga = s.y + padding + lineHeight - 1;
-  for (const riga of righe) {
-    if (yRiga > PAGE_H - MARGIN) {
-      s.doc.addPage();
-      s.y = MARGIN;
-      yRiga = MARGIN + padding + lineHeight - 1;
-      s.doc.rect(MARGIN, MARGIN, MAX_W, PAGE_H - MARGIN * 2, "S");
+// Blocco codice: niente background, solo barra verticale grigia a sinistra +
+// testo monospace rientrato. Immune ai page break (ogni riga e' indipendente).
+function blocco(w: Writer, codice: string): void {
+  const barX = MARGIN;
+  const textX = MARGIN + 5;
+  const maxCodeW = MAX_W - 5;
+  setCode(w);
+  const righeInput = codice.split("\n");
+  spazio(w, 1);
+  for (const rigaOriginale of righeInput) {
+    // Per righe vuote lascio solo uno spazio verticale.
+    if (rigaOriginale.trim() === "") {
+      assicuraSpazio(w, LH_CODE);
+      w.doc.setDrawColor(148, 163, 184);
+      w.doc.setLineWidth(1);
+      w.doc.line(barX, w.y - LH_CODE + 1, barX, w.y + 0.5);
+      w.y += LH_CODE;
+      continue;
     }
-    s.doc.text(riga, MARGIN + padding, yRiga);
-    yRiga += lineHeight;
+    const righeWrappate = righeWrap(w, rigaOriginale, maxCodeW);
+    for (const r of righeWrappate) {
+      assicuraSpazio(w, LH_CODE);
+      w.doc.setDrawColor(148, 163, 184);
+      w.doc.setLineWidth(1);
+      w.doc.line(barX, w.y - LH_CODE + 1, barX, w.y + 0.5);
+      setCode(w); // reset dopo setDrawColor
+      w.doc.text(r, textX, w.y);
+      w.y += LH_CODE;
+    }
   }
-  s.y += alt + 4;
+  spazio(w, 3);
 }
 
 function snippetJS(d: DatiKit): string {
@@ -190,82 +222,83 @@ function snippetJS(d: DatiKit): string {
     "  });",
     "})();",
     "</script>",
-  ].join("\n");
+  ]
+    .filter((r) => r !== "")
+    .join("\n");
 }
 
 function promptClaude(d: DatiKit): string {
   const campiElenco = d.campi_specifici
     .map(
       (c) =>
-        `  - ${c.nome} (${c.tipo}${c.obbligatorio ? ", obbligatorio" : ""})`,
+        `- ${c.nome} (${c.tipo}${c.obbligatorio ? ", obbligatorio" : ""})`,
     )
     .join("\n");
   return `Sei uno sviluppatore che deve integrare il CRM Skillherz in un sito/landing esistente.
 
 OBIETTIVO
-Aggiungere l'invio dei form al CRM Skillherz **in parallelo** all'invio esistente del sito, in modalita' "convivenza": fire-and-forget, non blocca l'utente. L'eventuale risposta del CRM non viene mostrata a schermo; eventuali errori restano solo in console.warn.
+Aggiungere l'invio dei form al CRM Skillherz in parallelo all'invio esistente del sito, in modalita' "convivenza": fire-and-forget, non blocca l'utente. Eventuali errori restano solo in console.warn, l'utente non se ne accorge.
 
 CONFIGURAZIONE DI QUESTO MODULO
 - Cliente: ${d.cliente_nome}
 - Sito: ${d.sito_nome}
 - Modulo: ${d.modulo_nome}
 - Endpoint: ${d.endpoint}
-- Chiave pubblica (sola scrittura, non e' un segreto): ${d.chiave}
+- Chiave pubblica (sola scrittura, NON e' un segreto, puo' stare nel codice): ${d.chiave}
 - Ambiente: ${d.ambiente}${d.ambiente === "test" ? " — gli invii avranno prova=true, non visibili agli operatori reali" : ""}
 - consenso_versione: ${d.consenso_versione}
-${d.richiede_maggiore_14 ? "- Modulo con FLUSSO MINORI: payload deve includere maggiore14 ('si'/'no') e, se minore, emailGenitore. Senza, l'API risponde 400." : ""}
-
+${d.richiede_maggiore_14 ? "- Modulo con FLUSSO MINORI: il payload deve includere anche maggiore14 ('si'/'no') e, se minore, emailGenitore. Senza, l'API risponde 400." : ""}
 CAMPI ATTESI NEL PAYLOAD
 Colonne tipizzate riconosciute dall'API:
-  - consenso_versione (obbligatorio, uguale a quello sopra)
-  - consenso_privacy ('si' / 'no', obbligatorio)
-  - consenso_marketing ('si' / 'no', facoltativo)
-  - nome, cognome, email, telefono
-  - sito_web (honeypot, DEVE essere stringa vuota)
-  - campagna, pagina, utm_source, utm_medium, utm_campaign
-  - secondi (int, tempo compilazione form)
-${d.richiede_maggiore_14 ? "  - maggiore14 ('si' / 'no'), emailGenitore (string se minore)\n" : ""}
+- consenso_versione (obbligatorio, uguale a quello sopra)
+- consenso_privacy ('si' oppure 'no', obbligatorio)
+- consenso_marketing ('si' oppure 'no', facoltativo)
+- nome, cognome, email, telefono
+- sito_web (honeypot, DEVE essere stringa vuota)
+- campagna, pagina, utm_source, utm_medium, utm_campaign
+- secondi (int, tempo compilazione form)${d.richiede_maggiore_14 ? "\n- maggiore14 ('si' / 'no'), emailGenitore (string, solo se minore)" : ""}
+
 Campi specifici di questo modulo (finiscono in dati_specifici jsonb):
-${campiElenco || "  (nessun campo specifico)"}
+${campiElenco || "- (nessun campo specifico, solo campi standard)"}
 
 REGOLE OPERATIVE
-1. NON toccare l'invio esistente del sito (Apps Script, API custom, SDK, ecc.). Aggiungi una SECONDA fetch, la prima resta identica.
-2. Content-Type: text/plain;charset=utf-8 — evita il CORS preflight.
+1. NON toccare l'invio esistente del sito (Apps Script, API custom, SDK, ecc.). Aggiungi una SECONDA fetch; la prima resta identica.
+2. Content-Type: text/plain;charset=utf-8 (evita il CORS preflight).
 3. Header X-CRM-Key con la chiave data sopra.
-4. keepalive: true — la pagina potrebbe navigare via dopo il "Grazie!".
+4. keepalive: true (la pagina potrebbe navigare via dopo il "Grazie!").
 5. Errori di rete o risposte != 200: solo console.warn, nessun impatto UX.
-6. Mai prevendefault o bloccare l'event submit originale.
+6. Mai preventDefault o bloccare l'event submit originale.
 
 PROCEDURA
-1. Individua nel codice il submit handler del form (o lo sfruttamento onSubmit, o il file dove si fa fetch verso il backend attuale).
-2. Aggiungi la fetch verso il CRM PRIMA della fetch esistente — se e' React/Vue/Svelte dentro il relativo handler; se e' HTML puro dentro il listener 'submit'.
-3. Mappa i campi del form specifico ai nomi standard sopra. I campi senza match standard finiscono comunque in dati_specifici lato DB.
+1. Individua nel codice il submit handler del form (handler onSubmit in React/Vue/Svelte, listener submit nel JS inline, file dove si fa gia' fetch verso il backend).
+2. Aggiungi la fetch verso il CRM PRIMA della fetch esistente.
+3. Mappa i campi del form specifico ai nomi standard sopra. I campi senza match standard finiscono comunque in dati_specifici lato DB, quindi si possono passare con il loro nome originale.
 4. Mostra all'utente un diff pulito prima di applicare.
-5. Dopo l'apply chiedigli di testare un invio reale e verificare in Network tab che: la POST verso ${new URL(d.endpoint).host} parta con header X-CRM-Key e Content-Type text/plain, e risponda 200 {ok:true}. La risposta originale verso il backend esistente deve essere invariata.
+5. Dopo l'apply chiedi di testare un invio reale e verificare in Network tab:
+   - La POST verso l'endpoint del CRM parte con header X-CRM-Key e Content-Type text/plain.
+   - Risponde 200 con body {ok: true}.
+   - La risposta del backend esistente (quella che l'utente vede) resta invariata.
 
 RIFERIMENTO VANILLA JS
-Il PDF allegato contiene uno snippet pronto per form HTML puri. Se il sito usa un framework (React, Vue, Svelte, Next, ecc.), adatta la stessa logica al contesto, mantenendo le stesse regole.
-`;
+Il PDF allegato contiene uno snippet pronto per form in HTML puro. Se il sito usa un framework (React, Vue, Svelte, Next, Astro, ecc.), adatta la stessa logica al contesto mantenendo le stesse regole.`;
 }
 
 export function generaKitPdf(d: DatiKit): void {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const s = nuovoScrittore(doc);
+  const w: Writer = { doc, y: MARGIN };
 
-  h1(s, "Kit integrazione CRM");
+  h1(w, "Kit integrazione CRM");
   paragrafo(
-    s,
+    w,
     `${d.cliente_nome} • ${d.sito_nome} • modulo "${d.modulo_nome}"`,
     { muted: true },
   );
-  paragrafo(
-    s,
-    `Generato il ${new Date().toLocaleString("it-IT")}`,
-    { muted: true },
-  );
+  paragrafo(w, `Generato il ${new Date().toLocaleString("it-IT")}`, {
+    muted: true,
+  });
 
-  h2(s, "Configurazione");
-  tabella(s, [
+  h2(w, "Configurazione");
+  tabella(w, [
     ["Endpoint", d.endpoint],
     ["Chiave", d.chiave],
     ["Ambiente", d.ambiente + (d.ambiente === "test" ? " (prova=true)" : "")],
@@ -276,14 +309,14 @@ export function generaKitPdf(d: DatiKit): void {
     ],
   ]);
 
-  h2(s, "Campi specifici del modulo");
+  h2(w, "Campi specifici del modulo");
   if (d.campi_specifici.length === 0) {
-    paragrafo(s, "Nessun campo specifico. Solo campi standard.", {
+    paragrafo(w, "Nessun campo specifico. Solo campi standard.", {
       muted: true,
     });
   } else {
     tabella(
-      s,
+      w,
       d.campi_specifici.map(
         (c) =>
           [
@@ -294,27 +327,40 @@ export function generaKitPdf(d: DatiKit): void {
     );
   }
 
-  h2(s, "Headers HTTP (cURL di prova)");
+  h2(w, "Test rapido con cURL");
   blocco(
-    s,
+    w,
     [
       `curl -X POST '${d.endpoint}' \\`,
       `  -H 'Content-Type: text/plain;charset=utf-8' \\`,
       `  -H 'X-CRM-Key: ${d.chiave}' \\`,
-      `  -d '{"consenso_versione":"${d.consenso_versione}","consenso_privacy":"si","nome":"Mario","cognome":"Rossi","email":"test@example.com","sito_web":"","secondi":10}'`,
+      `  -d '{`,
+      `    "consenso_versione": "${d.consenso_versione}",`,
+      `    "consenso_privacy": "si",`,
+      `    "nome": "Mario",`,
+      `    "cognome": "Rossi",`,
+      `    "email": "test@example.com",`,
+      `    "sito_web": "",`,
+      `    "secondi": 10`,
+      `  }'`,
     ].join("\n"),
   );
 
-  h2(s, "Snippet pronto (HTML puro)");
-  blocco(s, snippetJS(d));
-
-  h2(s, "Prompt per Claude / AI assistant");
+  h2(w, "Snippet pronto (HTML puro)");
   paragrafo(
-    s,
-    "Copia e incolla il blocco sotto nell'AI assistant che integrera' il CRM nel codice del sito. E' auto-contenuto: non richiede di aprire altri documenti.",
+    w,
+    "Per form in HTML puro: incolla questo blocco subito prima della chiusura di </body>, oppure dove gestisci gia' il submit. Non interferisce con eventuali altre fetch.",
     { muted: true },
   );
-  blocco(s, promptClaude(d));
+  blocco(w, snippetJS(d));
+
+  h2(w, "Prompt per Claude / AI assistant");
+  paragrafo(
+    w,
+    "Se il sito usa un framework (React, Vue, Astro, ecc.) o un repository con piu' file, copia il blocco sotto nell'AI assistant dello sviluppatore. E' auto-contenuto: non richiede di aprire altri documenti.",
+    { muted: true },
+  );
+  blocco(w, promptClaude(d));
 
   const nomeFile =
     `kit-${d.modulo_nome.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${d.ambiente}-${new Date().toISOString().slice(0, 10)}.pdf`;
