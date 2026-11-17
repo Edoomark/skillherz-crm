@@ -51,10 +51,10 @@ Nel dashboard Cloudflare:
 3. **Root directory:** `apps/api`
 4. **Build command:** `pnpm install` (il Worker si builda al momento del deploy, non c'e' step esplicito con wrangler).
 5. **Deploy command:** lascia il default (`npx wrangler deploy`).
-6. **Nome del Worker:** `skillherz-crm-api` (D2: usa `*.workers.dev` per ora).
+6. **Nome del Worker:** `skillherz-crm` (D2: usa `*.workers.dev` per ora).
 7. Deploy.
 
-L'URL risultante sara' `https://skillherz-crm-api.<il-tuo-account>.workers.dev`.
+L'URL risultante sara' `https://skillherz-crm.<il-tuo-account>.workers.dev`.
 
 ## 3. Imposta i secret del Worker
 
@@ -140,7 +140,7 @@ Il resto (moduli, versioni, chiavi) lo crei dalla console appena ci entri.
 
 ```sh
 # Health check
-curl https://skillherz-crm-api.<account>.workers.dev/health
+curl https://skillherz-crm.<account>.workers.dev/health
 
 # Deve rispondere: {"ok":true,"servizio":"crm-api"}
 ```
@@ -162,7 +162,7 @@ Scelta: Cloudflare Pages (semplice) oppure assets statici del Worker.
 5. Environment variables:
    - `VITE_SUPABASE_URL=<URL del progetto Supabase prod>`
    - `VITE_SUPABASE_ANON_KEY=<Anon key del progetto Supabase prod>`
-   - `VITE_API_URL=https://skillherz-crm-api.<account>.workers.dev`
+   - `VITE_API_URL=https://skillherz-crm.<account>.workers.dev`
 6. Deploy.
 
 ## 8. Primo modulo in produzione
@@ -187,7 +187,7 @@ Da scrivere quando ci arriviamo. In sintesi: query giornaliera che conta gli inv
 
 ## Rollback (se qualcosa va storto)
 
-- **Codice del Worker:** nel dashboard Cloudflare → Workers → `skillherz-crm-api` → Deployments → "Roll back to this version".
+- **Codice del Worker:** nel dashboard Cloudflare → Workers → `skillherz-crm` → Deployments → "Roll back to this version".
 - **Migrazione sbagliata:** forward-only. Non si rollback-a; si scrive una migrazione successiva che "corregge" (es. aggiunge colonna + popola + rinomina).
 - **Dati corrotti:** restore dal backup Supabase (D6 — avevi provato il ripristino, si spera).
 - **Chiave compromessa:** dalla console revoca la chiave + crea una nuova. Il vecchio snippet landing deve essere aggiornato (deploy).

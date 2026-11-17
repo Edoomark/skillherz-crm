@@ -2,10 +2,14 @@
 # D2 chiusa: usiamo `skillherz-crm-api.<account>.workers.dev` (gratis, HTTPS).
 # D7 chiusa: deploy automatico via Workers Git Integration su push a main.
 
-name = "skillherz-crm-api"
+name = "skillherz-crm"
 main = "src/index.ts"
 compatibility_date = "2026-10-26"
 compatibility_flags = ["nodejs_compat"]
+
+# Esposti su *.workers.dev (D2). Esplicito per evitare warning Wrangler.
+workers_dev = true
+preview_urls = true
 
 # Dominio custom in futuro (es. api.crm.edoomark.com): aggiungere qui.
 # [[routes]]
