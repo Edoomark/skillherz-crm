@@ -7,7 +7,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "echo 'Deploy disabilitato finche le decisioni aperte CONTESTO-CRM.md sez. 9 non sono chiuse.' && exit 1",
+    "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

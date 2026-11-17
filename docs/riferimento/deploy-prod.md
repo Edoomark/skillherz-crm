@@ -19,11 +19,20 @@ openssl rand -base64 48
 # Copia il valore nella clipboard, NON salvarlo in un file.
 ```
 
-Nel Dashboard Supabase prod → SQL Editor:
+Nel Dashboard Supabase prod → SQL Editor. **Al primo deploy il ruolo non esiste ancora** (viene creato dalla prima migrazione, ma qui lo creiamo in anticipo cosi' la password e' pronta da usare):
 
 ```sql
-alter role crm_api with password '<INCOLLA_QUI>';
+create role crm_api with login nosuperuser nocreatedb nocreaterole password '<INCOLLA_QUI>';
 ```
+
+Verifica:
+
+```sql
+select rolname, rolcanlogin from pg_roles where rolname = 'crm_api';
+-- atteso: crm_api | t
+```
+
+> Deploy successivi: il ruolo esiste gia', usa `alter role crm_api with password '<...>';` per ruotare la password.
 
 Poi componi la stringa di connessione (tenendola solo nella clipboard):
 
