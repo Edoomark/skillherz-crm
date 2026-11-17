@@ -7,7 +7,12 @@
 **Ramo corrente:** `docs/governance-progetto`
 **Ultimo commit:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
 **Ultimo commit tecnico:** `5ff7a1d feat(api): auth console via JWKS asimmetrica (ES256)`
-**Fasi piano:** 1 ✅, 2 ✅, 3 ⏳ in corso (deploy Worker fatto, migrazioni + seed prod fatti, console da deployare), 5 ✅ locale, 6 ✅, 7 ✅ locale.
+**Fasi piano:** 1 ✅, 2 ✅, 3 ⏳ in corso (deploy Worker + console fatti, auth JWKS attiva, primo modulo da UI in corso), 5 ✅ locale, 6 ✅, 7 ✅ locale.
+
+## URL produzione
+
+- API Worker: `https://skillherz-crm.sviluppo-4bd.workers.dev`
+- Console (Pages): `https://skillherz-crm.pages.dev`
 
 ## Dev stack locale
 
