@@ -80,7 +80,15 @@ function GuardMembro({ email }: { email: string }): JSX.Element {
 function SchermataCaricamento(): JSX.Element {
   return (
     <div className="min-h-full flex items-center justify-center p-6">
-      <div className="text-sm text-slate-500">Caricamento...</div>
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="inline-block w-2.5 h-2.5 rounded-full sh-grad-bg animate-pulse"
+        />
+        <span className="text-sm text-brand-muted tracking-wide">
+          Caricamento…
+        </span>
+      </div>
     </div>
   );
 }
@@ -88,14 +96,14 @@ function SchermataCaricamento(): JSX.Element {
 function SchermataErrore({ messaggio }: { messaggio: string }): JSX.Element {
   return (
     <div className="min-h-full flex items-center justify-center p-6">
-      <div className="max-w-sm text-center">
-        <div className="text-sm font-medium text-red-700">
-          Errore di connessione
+      <div className="max-w-sm text-center sh-card p-7 space-y-3">
+        <div className="sh-section-label">Errore di connessione</div>
+        <div className="text-sm text-brand-text leading-relaxed">
+          {messaggio}
         </div>
-        <div className="text-xs text-slate-500 mt-2">{messaggio}</div>
         <button
           onClick={() => location.reload()}
-          className="mt-4 text-sm underline underline-offset-2"
+          className="sh-btn-ghost w-full px-4 py-2 text-sm mt-2"
         >
           Riprova
         </button>

@@ -23,42 +23,64 @@ export function Login(): JSX.Element {
   }
 
   return (
-    <div className="min-h-full flex items-center justify-center p-6">
+    <div className="min-h-full relative overflow-hidden flex items-center justify-center p-6">
+      {/* Blob decorativi brand */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full opacity-25 blur-3xl sh-grad-bg"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-40 -right-40 w-[560px] h-[560px] rounded-full opacity-25 blur-3xl sh-grad-bg"
+      />
+
       <form
         onSubmit={submit}
-        className="w-full max-w-sm bg-white rounded-lg shadow-sm border border-slate-200 p-6 space-y-4"
+        className="relative w-full max-w-md sh-card p-8 space-y-5"
+        style={{ boxShadow: "var(--shadow-lg)" }}
       >
-        <div>
-          <h1 className="text-xl font-semibold">Console CRM</h1>
-          <p className="text-sm text-slate-500">Edoomark - accesso operatori</p>
+        <div className="space-y-2">
+          <div className="sh-section-label">CRM · Console operatori</div>
+          <h1 className="text-3xl font-extrabold tracking-tight leading-tight">
+            <span className="sh-grad-text">SkillHerz</span>
+          </h1>
+          <p className="text-sm text-brand-muted">
+            Accesso riservato al team Edoomark.
+          </p>
         </div>
 
-        <label className="block">
-          <span className="text-sm font-medium text-slate-700">Email</span>
+        <label className="block space-y-1.5">
+          <span className="text-xs font-semibold tracking-wide text-brand-muted uppercase">
+            Email
+          </span>
           <input
             type="email"
             required
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-slate-500"
+            className="sh-input w-full px-3.5 py-2.5 text-sm"
+            placeholder="nome@edoomark.com"
           />
         </label>
 
-        <label className="block">
-          <span className="text-sm font-medium text-slate-700">Password</span>
+        <label className="block space-y-1.5">
+          <span className="text-xs font-semibold tracking-wide text-brand-muted uppercase">
+            Password
+          </span>
           <input
             type="password"
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-slate-500"
+            className="sh-input w-full px-3.5 py-2.5 text-sm"
+            placeholder="••••••••"
           />
         </label>
 
         {errore && (
-          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-brand-sm px-3 py-2">
             {errore}
           </div>
         )}
@@ -66,10 +88,14 @@ export function Login(): JSX.Element {
         <button
           type="submit"
           disabled={inCorso}
-          className="w-full bg-slate-900 text-white rounded-md px-3 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="sh-btn-primary w-full px-4 py-3 text-sm"
         >
-          {inCorso ? "Accesso in corso..." : "Entra"}
+          {inCorso ? "Accesso in corso…" : "Entra"}
         </button>
+
+        <div className="pt-2 text-center text-[11px] tracking-wide text-brand-light">
+          © Edoomark · SkillHerz CRM
+        </div>
       </form>
     </div>
   );

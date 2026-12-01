@@ -60,30 +60,37 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
     <div className="max-w-2xl space-y-4">
       <button
         onClick={onAnnulla}
-        className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
+        className="text-sm font-semibold text-brand-muted hover:text-brand-purple transition-colors"
       >
         ← Annulla
       </button>
 
-      <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
-        <h2 className="text-xl font-semibold">Nuovo sito</h2>
-        <p className="text-sm text-slate-500">
-          Un sito ospita uno o piu' moduli (landing). Scegli il cliente di cui
-          e' commissionato; se non e' ancora in elenco crealo qui sotto.
-        </p>
+      <div className="sh-card p-6 space-y-4">
+        <div>
+          <div className="sh-section-label">Setup</div>
+          <h2 className="text-2xl font-extrabold tracking-tight mt-0.5">
+            Nuovo <span className="sh-grad-text">sito</span>
+          </h2>
+          <p className="text-sm text-brand-muted mt-2">
+            Un sito ospita uno o più moduli (landing). Scegli il cliente di cui
+            è commissionato; se non è ancora in elenco crealo qui sotto.
+          </p>
+        </div>
 
         <div className="space-y-2">
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">Cliente</span>
+            <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+              Cliente
+            </span>
             {clientiQ.isLoading ? (
-              <div className="text-xs text-slate-500 mt-1">
-                Caricamento clienti...
+              <div className="text-xs text-brand-muted mt-1">
+                Caricamento clienti…
               </div>
             ) : (
               <select
                 value={clienteId}
                 onChange={(e) => setClienteId(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="sh-input w-full px-3.5 py-2 text-sm"
               >
                 <option value="">— seleziona —</option>
                 {clienti.map((c) => (
@@ -96,7 +103,7 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
           </label>
           <button
             onClick={() => setMostraNuovoCliente((v) => !v)}
-            className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
+            className="text-xs font-semibold text-brand-purple hover:underline"
           >
             {mostraNuovoCliente
               ? "annulla nuovo cliente"
@@ -105,20 +112,20 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
         </div>
 
         {mostraNuovoCliente && (
-          <div className="border border-dashed border-slate-300 rounded-md p-3 space-y-3 bg-slate-50">
+          <div className="rounded-brand-sm sh-grad-soft border border-brand-border p-4 space-y-3">
             <label className="block">
-              <span className="text-xs font-medium text-slate-700">
+              <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
                 Nome cliente
               </span>
               <input
                 value={nuovoNome}
                 onChange={(e) => setNuovoNome(e.target.value)}
                 placeholder="es. Uniacque"
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="sh-input w-full px-3.5 py-1.5 text-sm"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-slate-700">
+              <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
                 Ruolo privacy
               </span>
               <select
@@ -126,7 +133,7 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
                 onChange={(e) =>
                   setNuovoRuolo(e.target.value as "titolare" | "responsabile")
                 }
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                className="sh-input w-full px-3.5 py-1.5 text-sm"
               >
                 <option value="responsabile">responsabile</option>
                 <option value="titolare">titolare</option>
@@ -142,62 +149,64 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
             <button
               onClick={() => creaCliente.mutate()}
               disabled={creaCliente.isPending || !nuovoNome.trim()}
-              className="bg-slate-900 text-white rounded-md px-3 py-1.5 text-xs font-medium hover:bg-slate-800 disabled:opacity-50"
+              className="sh-btn-primary px-3.5 py-1.5 text-xs"
             >
-              {creaCliente.isPending ? "Creo..." : "Crea e seleziona"}
+              {creaCliente.isPending ? "Creo…" : "Crea e seleziona"}
             </button>
           </div>
         )}
 
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">Nome sito</span>
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Nome sito
+          </span>
           <input
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="es. landingpage.cliente.it"
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </label>
 
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
             Scopo (opzionale)
           </span>
           <textarea
             value={scopo}
             onChange={(e) => setScopo(e.target.value)}
             rows={2}
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </label>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">
+            <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
               Dominio test
             </span>
             <input
               value={dominioTest}
               onChange={(e) => setDominioTest(e.target.value)}
               placeholder="localhost"
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="sh-input w-full px-3.5 py-2 text-sm"
             />
           </label>
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">
+            <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
               Dominio live
             </span>
             <input
               value={dominioLive}
               onChange={(e) => setDominioLive(e.target.value)}
               placeholder="landingpage.cliente.it"
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="sh-input w-full px-3.5 py-2 text-sm"
             />
           </label>
         </div>
 
         {creaSito.error && (
-          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">
+          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-brand-sm px-3 py-2">
             {creaSito.error instanceof Error ? creaSito.error.message : "errore"}
           </div>
         )}
@@ -206,14 +215,11 @@ export function NuovoSito({ onCreato, onAnnulla }: Props): JSX.Element {
           <button
             onClick={() => creaSito.mutate()}
             disabled={creaSito.isPending || !nome || !clienteId}
-            className="bg-slate-900 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+            className="sh-btn-primary px-4 py-2 text-sm"
           >
-            {creaSito.isPending ? "Creo..." : "Crea sito"}
+            {creaSito.isPending ? "Creo…" : "Crea sito"}
           </button>
-          <button
-            onClick={onAnnulla}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-          >
+          <button onClick={onAnnulla} className="sh-btn-ghost px-4 py-2 text-sm">
             Annulla
           </button>
         </div>

@@ -20,7 +20,7 @@ export function Moduli({ onApriModulo, onNuovoSito }: Props): JSX.Element {
   });
 
   if (q.isLoading)
-    return <div className="text-sm text-slate-500">Caricamento...</div>;
+    return <div className="text-sm text-brand-muted">Caricamento…</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
@@ -31,11 +31,14 @@ export function Moduli({ onApriModulo, onNuovoSito }: Props): JSX.Element {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
-        <button
-          onClick={onNuovoSito}
-          className="text-sm rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
-        >
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="sh-section-label">Siti e form</div>
+          <h2 className="text-2xl font-extrabold tracking-tight">
+            <span className="sh-grad-text">Moduli</span>
+          </h2>
+        </div>
+        <button onClick={onNuovoSito} className="sh-btn-primary px-4 py-2.5 text-sm">
           + nuovo sito
         </button>
       </div>
@@ -43,8 +46,8 @@ export function Moduli({ onApriModulo, onNuovoSito }: Props): JSX.Element {
         <SitoCard key={s.id} sito={s} onApriModulo={onApriModulo} />
       ))}
       {q.data.siti.length === 0 && (
-        <div className="text-sm text-slate-500 bg-white border border-slate-200 rounded-md p-6 text-center">
-          Nessun sito. Clicca "+ nuovo sito" per iniziare.
+        <div className="text-sm text-brand-muted sh-card p-8 text-center">
+          Nessun sito. Clicca “+ nuovo sito” per iniziare.
         </div>
       )}
     </div>
@@ -60,18 +63,21 @@ function SitoCard({
 }): JSX.Element {
   const [mostraForm, setMostraForm] = useState(false);
   return (
-    <div className="bg-white border border-slate-200 rounded-md">
-      <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
-        <div>
-          <h3 className="font-medium">{sito.nome}</h3>
-          <div className="text-xs text-slate-500">
-            {sito.cliente_nome} • stato {sito.stato}
-            {sito.dominio_live && ` • ${sito.dominio_live}`}
+    <div className="sh-card overflow-hidden">
+      <div className="px-5 py-4 border-b border-brand-border flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-brand-text truncate">{sito.nome}</h3>
+            <BadgeStatoSito stato={sito.stato} />
+          </div>
+          <div className="text-xs text-brand-muted mt-0.5">
+            {sito.cliente_nome}
+            {sito.dominio_live && ` · ${sito.dominio_live}`}
           </div>
         </div>
         <button
           onClick={() => setMostraForm((v) => !v)}
-          className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
+          className="sh-btn-ghost px-3 py-1.5 text-xs whitespace-nowrap"
         >
           {mostraForm ? "chiudi" : "+ modulo"}
         </button>
@@ -83,34 +89,38 @@ function SitoCard({
         />
       )}
       {sito.moduli.length === 0 ? (
-        <div className="p-5 text-sm text-slate-500">
+        <div className="p-5 text-sm text-brand-muted">
           Nessun modulo in questo sito.
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-brand-border/70">
           {sito.moduli.map((m) => (
             <li
               key={m.id}
-              className="px-5 py-3 flex items-center justify-between hover:bg-slate-50 cursor-pointer"
+              className="sh-row px-5 py-3.5 flex items-center justify-between cursor-pointer"
               onClick={() => onApriModulo(m.id)}
             >
-              <div>
-                <div className="font-medium text-slate-900">{m.nome}</div>
-                <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-brand-text truncate">
+                  {m.nome}
+                </div>
+                <div className="text-xs text-brand-muted mt-1 flex flex-wrap items-center gap-2">
                   <BadgeStatoModulo stato={m.stato} />
                   {m.versione_attiva_numero !== null ? (
                     <span>versione attiva v{m.versione_attiva_numero}</span>
                   ) : (
-                    <span className="text-amber-700">nessuna versione attiva</span>
+                    <span className="text-amber-700">
+                      nessuna versione attiva
+                    </span>
                   )}
                   {m.richiede_maggiore_14 && (
-                    <span className="text-xs bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+                    <span className="sh-badge-pink px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
                       flusso minori
                     </span>
                   )}
                 </div>
               </div>
-              <span className="text-xs text-slate-400">→</span>
+              <span className="text-brand-light text-lg">›</span>
             </li>
           ))}
         </ul>
@@ -141,24 +151,26 @@ function FormNuovoModulo({
     },
   });
   return (
-    <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-3">
+    <div className="p-5 border-b border-brand-border sh-grad-soft space-y-3">
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">Nome modulo</span>
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+          Nome modulo
+        </span>
         <input
           value={nome}
           onChange={(e) => setNome(e.target.value)}
           placeholder="es. iscrizione-newsletter"
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Descrizione (opzionale)
         </span>
         <input
           value={descrizione}
           onChange={(e) => setDescrizione(e.target.value)}
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
       {crea.error && (
@@ -170,14 +182,11 @@ function FormNuovoModulo({
         <button
           onClick={() => crea.mutate()}
           disabled={crea.isPending || !nome}
-          className="bg-slate-900 text-white rounded-md px-3 py-1.5 text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="sh-btn-primary px-4 py-2 text-sm"
         >
-          {crea.isPending ? "Creo..." : "Crea modulo"}
+          {crea.isPending ? "Creo…" : "Crea modulo"}
         </button>
-        <button
-          onClick={onFatto}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
-        >
+        <button onClick={onFatto} className="sh-btn-ghost px-4 py-2 text-sm">
           Annulla
         </button>
       </div>
@@ -188,12 +197,40 @@ function FormNuovoModulo({
 function BadgeStatoModulo({ stato }: { stato: ModuloSito["stato"] }): JSX.Element {
   const classi =
     stato === "pubblicato"
-      ? "bg-green-100 text-green-800"
+      ? "sh-badge-green"
       : stato === "archiviato"
-        ? "bg-slate-200 text-slate-700"
-        : "bg-slate-100 text-slate-600";
+        ? "bg-slate-200 text-slate-700 border border-slate-300"
+        : "sh-badge-purple";
   return (
-    <span className={"px-1.5 py-0.5 rounded text-xs font-medium " + classi}>
+    <span
+      className={
+        "px-2 py-0.5 rounded-full text-[11px] font-semibold tracking-wide " +
+        classi
+      }
+    >
+      {stato}
+    </span>
+  );
+}
+
+function BadgeStatoSito({
+  stato,
+}: {
+  stato: Sito["stato"];
+}): JSX.Element {
+  const classi =
+    stato === "live" || stato === "pubblicato"
+      ? "sh-badge-green"
+      : stato === "archiviato"
+        ? "bg-slate-200 text-slate-700 border border-slate-300"
+        : "sh-badge-blue";
+  return (
+    <span
+      className={
+        "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider " +
+        classi
+      }
+    >
       {stato}
     </span>
   );
