@@ -20,8 +20,40 @@ type Vista =
   | { tipo: "policy" }
   | { tipo: "membri" };
 
+type TabKey = "contatti" | "moduli" | "clienti" | "policy" | "membri";
+
+function tabCorrente(v: Vista): TabKey {
+  if (v.tipo === "contatti" || v.tipo === "contatto") return "contatti";
+  if (v.tipo === "moduli" || v.tipo === "modulo" || v.tipo === "nuovo-sito") {
+    return "moduli";
+  }
+  return v.tipo as TabKey;
+}
+
+function Tab({
+  attivo,
+  onClick,
+  children,
+}: {
+  attivo: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}): JSX.Element {
+  const base =
+    "text-sm font-semibold px-3.5 py-1.5 rounded-full transition-all duration-200";
+  const stile = attivo
+    ? "sh-grad-bg text-white shadow-brand"
+    : "text-brand-muted hover:text-brand-text hover:bg-white";
+  return (
+    <button onClick={onClick} className={`${base} ${stile}`}>
+      {children}
+    </button>
+  );
+}
+
 export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
   const [vista, setVista] = useState<Vista>({ tipo: "contatti" });
+  const corrente = tabCorrente(vista);
 
   async function logout(): Promise<void> {
     await supabase.auth.signOut();
@@ -29,87 +61,78 @@ export function Dashboard({ membro }: { membro: Membro }): JSX.Element {
 
   return (
     <div className="min-h-full flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-6">
-          <div>
-            <div className="text-sm font-semibold">Console CRM</div>
-            <div className="text-xs text-slate-500">Edoomark</div>
+      <header className="bg-white/80 backdrop-blur border-b border-brand-border px-6 py-3 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <div className="flex items-center gap-5">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden
+              className="w-7 h-7 rounded-xl sh-grad-bg shadow-brand"
+            />
+            <div>
+              <div className="text-[13px] font-extrabold tracking-tight leading-tight">
+                <span className="sh-grad-text">SkillHerz</span> CRM
+              </div>
+              <div className="text-[10.5px] font-semibold tracking-widest uppercase text-brand-light">
+                Console operatori
+              </div>
+            </div>
           </div>
-          <button
-            onClick={() => setVista({ tipo: "contatti" })}
-            className={
-              "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "contatti" || vista.tipo === "contatto"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900")
-            }
-          >
-            Contatti
-          </button>
-          <button
-            onClick={() => setVista({ tipo: "moduli" })}
-            className={
-              "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "moduli" || vista.tipo === "modulo"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900")
-            }
-          >
-            Moduli
-          </button>
-          <button
-            onClick={() => setVista({ tipo: "clienti" })}
-            className={
-              "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "clienti"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900")
-            }
-          >
-            Clienti
-          </button>
-          <button
-            onClick={() => setVista({ tipo: "policy" })}
-            className={
-              "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "policy"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900")
-            }
-          >
-            Policy
-          </button>
-          <button
-            onClick={() => setVista({ tipo: "membri" })}
-            className={
-              "text-sm px-2 py-1 rounded " +
-              (vista.tipo === "membri"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900")
-            }
-          >
-            Membri
-          </button>
+
+          <nav className="flex items-center gap-1 ml-2 bg-brand-bg rounded-full p-1">
+            <Tab
+              attivo={corrente === "contatti"}
+              onClick={() => setVista({ tipo: "contatti" })}
+            >
+              Contatti
+            </Tab>
+            <Tab
+              attivo={corrente === "moduli"}
+              onClick={() => setVista({ tipo: "moduli" })}
+            >
+              Moduli
+            </Tab>
+            <Tab
+              attivo={corrente === "clienti"}
+              onClick={() => setVista({ tipo: "clienti" })}
+            >
+              Clienti
+            </Tab>
+            <Tab
+              attivo={corrente === "policy"}
+              onClick={() => setVista({ tipo: "policy" })}
+            >
+              Policy
+            </Tab>
+            <Tab
+              attivo={corrente === "membri"}
+              onClick={() => setVista({ tipo: "membri" })}
+            >
+              Membri
+            </Tab>
+          </nav>
         </div>
-        <div className="flex items-center gap-3">
+
+        <div className="flex items-center gap-4">
           <div className="text-right">
-            <div className="text-sm font-medium">
+            <div className="text-sm font-semibold text-brand-text leading-tight">
               {membro.nome ?? membro.email}
             </div>
-            <div className="text-xs text-slate-500">
-              {membro.ruoli.length > 0 ? membro.ruoli.join(" + ") : "nessun ruolo"}
+            <div className="text-[11px] text-brand-light tracking-wide">
+              {membro.ruoli.length > 0
+                ? membro.ruoli.join(" · ")
+                : "nessun ruolo"}
             </div>
           </div>
           <button
             onClick={logout}
-            className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
+            className="text-xs font-semibold text-brand-muted hover:text-brand-purple transition-colors"
           >
             Esci
           </button>
         </div>
       </header>
 
-      <main className="flex-1 p-6 bg-slate-50">
+      <main className="flex-1 p-6">
         <div className="max-w-6xl mx-auto">
           {vista.tipo === "contatti" && (
             <Contatti

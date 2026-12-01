@@ -60,7 +60,7 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
   });
 
   if (q.isLoading)
-    return <div className="text-sm text-slate-500">Caricamento...</div>;
+    return <div className="text-sm text-brand-muted">Caricamento…</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
@@ -76,7 +76,7 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
     <div className="max-w-4xl space-y-6">
       <button
         onClick={onIndietro}
-        className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
+        className="text-sm font-semibold text-brand-muted hover:text-brand-purple transition-colors"
       >
         ← Torna alla lista
       </button>
@@ -84,8 +84,8 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
       <IntestazioneContatto riga={r} />
 
       {r.pii_riservate && (
-        <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-          I dati di contatto sono nascosti finche' il genitore non conferma il
+        <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-brand px-4 py-3">
+          I dati di contatto sono nascosti finché il genitore non conferma il
           consenso (CONTESTO sez. 2 punto 6). Puoi vedere questa riga ma non
           modificarne lo stato dalla console.
         </div>
@@ -101,16 +101,21 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
         <SezioneTimeline eventi={qEventi.data.eventi} />
       )}
 
-      <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
-        <h3 className="font-medium">Aggiornamento</h3>
+      <div className="sh-card p-6 space-y-4">
+        <div>
+          <div className="sh-section-label">Operatore</div>
+          <h3 className="text-lg font-bold mt-0.5">Aggiornamento</h3>
+        </div>
 
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">Stato</span>
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Stato
+          </span>
           <select
             value={stato}
             onChange={(e) => setStato(e.target.value as StatoInvio)}
             disabled={r.pii_riservate}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-400"
+            className="sh-input w-full px-3.5 py-2 text-sm disabled:bg-brand-bg disabled:text-brand-light"
           >
             {!STATI_MODIFICABILI.includes(stato as StatoInvio) && stato && (
               <option value={stato}>{stato}</option>
@@ -124,23 +129,25 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
         </label>
 
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">Note</span>
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Note
+          </span>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="aggiungi una nota (es. ricontattato il ...)"
+            placeholder="aggiungi una nota (es. ricontattato il …)"
             rows={4}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </label>
 
         {salva.error && (
-          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-brand-sm px-3 py-2">
             {salva.error instanceof Error ? salva.error.message : "errore"}
           </div>
         )}
         {salva.isSuccess && (
-          <div className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-2">
+          <div className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-brand-sm px-3 py-2">
             Aggiornato.
           </div>
         )}
@@ -156,9 +163,9 @@ export function SchedaContatto({ invioId, onIndietro }: Props): JSX.Element {
               if (Object.keys(patch).length > 0) salva.mutate(patch);
             }}
             disabled={salva.isPending || r.pii_riservate}
-            className="rounded-md bg-slate-900 text-white px-4 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+            className="sh-btn-primary px-4 py-2 text-sm"
           >
-            {salva.isPending ? "Salvo..." : "Salva"}
+            {salva.isPending ? "Salvo…" : "Salva"}
           </button>
         </div>
       </div>
@@ -175,14 +182,31 @@ function IntestazioneContatto({
     ? "Contatto riservato"
     : [riga.nome, riga.cognome].filter(Boolean).join(" ") || "Contatto";
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h2 className="text-xl font-semibold">{nomeMostrato}</h2>
-      <div className="text-sm text-slate-500 mt-1">
-        {riga.cliente_nome} • {riga.sito_nome} • modulo{" "}
-        <strong>{riga.modulo_nome}</strong>
-        {riga.campagna && ` • campagna ${riga.campagna}`}
+    <div className="sh-card p-6 relative overflow-hidden">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-16 -right-16 w-56 h-56 rounded-full opacity-10 blur-2xl sh-grad-bg"
+      />
+      <div className="sh-section-label">Contatto</div>
+      <h2 className="text-2xl font-extrabold tracking-tight mt-1">
+        {nomeMostrato}
+      </h2>
+      <div className="text-sm text-brand-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>{riga.cliente_nome}</span>
+        <span className="text-brand-light">·</span>
+        <span>{riga.sito_nome}</span>
+        <span className="text-brand-light">·</span>
+        <span>
+          modulo <strong className="text-brand-text">{riga.modulo_nome}</strong>
+        </span>
+        {riga.campagna && (
+          <>
+            <span className="text-brand-light">·</span>
+            <span>campagna {riga.campagna}</span>
+          </>
+        )}
         {riga.prova && (
-          <span className="ml-2 text-xs bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+          <span className="sh-badge-pink ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
             invio di test
           </span>
         )}
@@ -193,24 +217,24 @@ function IntestazioneContatto({
 
 function SezioneDati({ riga }: { riga: InvioDettaglio }): JSX.Element {
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h3 className="font-medium">Dati di contatto</h3>
+    <div className="sh-card p-6">
+      <div className="sh-section-label">Dati di contatto</div>
       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <Campo
           etichetta="Email"
-          valore={riga.pii_riservate ? "***" : riga.email || "-"}
+          valore={riga.pii_riservate ? "***" : riga.email || "—"}
         />
         <Campo
           etichetta="Telefono"
-          valore={riga.pii_riservate ? "***" : riga.telefono || "-"}
+          valore={riga.pii_riservate ? "***" : riga.telefono || "—"}
         />
         <Campo
           etichetta="Nome"
-          valore={riga.pii_riservate ? "***" : riga.nome || "-"}
+          valore={riga.pii_riservate ? "***" : riga.nome || "—"}
         />
         <Campo
           etichetta="Cognome"
-          valore={riga.pii_riservate ? "***" : riga.cognome || "-"}
+          valore={riga.pii_riservate ? "***" : riga.cognome || "—"}
         />
         <Campo
           etichetta="Ricevuto"
@@ -231,11 +255,11 @@ function SezioneDatiSpecifici({
   dati: Record<string, unknown>;
 }): JSX.Element {
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h3 className="font-medium">Dati del modulo</h3>
+    <div className="sh-card p-6">
+      <div className="sh-section-label">Dati del modulo</div>
       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         {Object.entries(dati).map(([k, v]) => (
-          <Campo key={k} etichetta={k} valore={String(v ?? "-")} />
+          <Campo key={k} etichetta={k} valore={String(v ?? "—")} />
         ))}
       </dl>
     </div>
@@ -250,12 +274,12 @@ function SezioneConsensi({
   consenso: ConsensoMinore | null;
 }): JSX.Element {
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h3 className="font-medium">Consensi</h3>
+    <div className="sh-card p-6">
+      <div className="sh-section-label">Consensi</div>
       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         <Campo
           etichetta="Privacy"
-          valore={riga.consenso_privacy ? "si" : "no"}
+          valore={riga.consenso_privacy ? "sì" : "no"}
         />
         <Campo
           etichetta="Marketing"
@@ -263,7 +287,7 @@ function SezioneConsensi({
             riga.consenso_marketing === null
               ? "non chiesto"
               : riga.consenso_marketing
-                ? "si"
+                ? "sì"
                 : "no"
           }
         />
@@ -271,16 +295,14 @@ function SezioneConsensi({
         {riga.maggiore_14 !== null && (
           <Campo
             etichetta="Maggiore di 14"
-            valore={riga.maggiore_14 ? "si" : "no (minore)"}
+            valore={riga.maggiore_14 ? "sì" : "no (minore)"}
           />
         )}
       </dl>
 
       {consenso && (
-        <div className="mt-4 border-t border-slate-200 pt-4">
-          <h4 className="text-sm font-medium text-slate-700">
-            Consenso del genitore
-          </h4>
+        <div className="mt-5 border-t border-brand-border pt-5">
+          <div className="sh-section-label">Consenso del genitore</div>
           <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
             <Campo etichetta="Esito" valore={consenso.esito} />
             <Campo
@@ -296,12 +318,12 @@ function SezioneConsensi({
               valore={
                 consenso.risposto_il
                   ? new Date(consenso.risposto_il).toLocaleString("it-IT")
-                  : "-"
+                  : "—"
               }
             />
           </dl>
           {consenso.scaduto && consenso.esito === "in_attesa" && (
-            <div className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+            <div className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-brand-sm px-3 py-2">
               Link scaduto. Serve rigenerarlo per ricontattare il genitore.
             </div>
           )}
@@ -324,8 +346,8 @@ function SezioneTracking({ riga }: { riga: InvioDettaglio }): JSX.Element {
     return <></>;
   }
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h3 className="font-medium">Tracking</h3>
+    <div className="sh-card p-6">
+      <div className="sh-section-label">Tracking</div>
       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
         {riga.pagina && <Campo etichetta="Pagina" valore={riga.pagina} />}
         {riga.origin && <Campo etichetta="Origin" valore={riga.origin} />}
@@ -358,19 +380,25 @@ function SezioneTimeline({
   eventi: EventoInvio[];
 }): JSX.Element {
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5">
-      <h3 className="font-medium">Cronologia</h3>
-      <ol className="mt-3 space-y-3">
-        {eventi.map((e) => (
-          <li key={e.id} className="flex gap-3 text-sm">
-            <div className="flex-shrink-0 w-32 text-xs text-slate-500">
+    <div className="sh-card p-6">
+      <div className="sh-section-label">Cronologia</div>
+      <ol className="mt-4 space-y-3 relative">
+        {eventi.map((e, i) => (
+          <li key={e.id} className="flex gap-4 text-sm relative">
+            <div className="flex-shrink-0 w-32 text-xs text-brand-muted pt-1">
               {new Date(e.creato_il).toLocaleString("it-IT")}
             </div>
+            <div className="relative flex-shrink-0">
+              <span className="inline-block w-2.5 h-2.5 rounded-full sh-grad-bg mt-2" />
+              {i < eventi.length - 1 && (
+                <span className="absolute left-1/2 top-5 bottom-[-12px] w-px -translate-x-1/2 bg-brand-border" />
+              )}
+            </div>
             <div className="flex-1">
-              <div className="font-medium text-slate-900">
+              <div className="font-semibold text-brand-text">
                 {descriviAzione(e.azione, e.dati)}
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-brand-muted">
                 {e.membro_nome || e.membro_email || "sistema"}
               </div>
             </div>
@@ -391,7 +419,7 @@ function descriviAzione(
   if (azione === "nota_aggiornata") {
     const nota = String(dati.note ?? "");
     if (nota === "") return "Nota rimossa";
-    return "Nota: " + (nota.length > 80 ? nota.slice(0, 80) + "..." : nota);
+    return "Nota: " + (nota.length > 80 ? nota.slice(0, 80) + "…" : nota);
   }
   return azione;
 }
@@ -405,10 +433,10 @@ function Campo({
 }): JSX.Element {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-500">
+      <dt className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">
         {etichetta}
       </dt>
-      <dd className="mt-0.5 text-slate-900 break-words">{valore}</dd>
+      <dd className="mt-0.5 text-brand-text break-words">{valore}</dd>
     </div>
   );
 }

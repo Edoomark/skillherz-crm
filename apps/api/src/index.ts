@@ -1,6 +1,7 @@
 // API CRM — Worker Cloudflare (Hono).
 //
 // Endpoint:
+//   GET   /                        — landing informativa (chi finisce qui non e' sulla console)
 //   GET   /health                  — probe
 //   POST  /v1/submit               — riceve il form di una landing
 //   GET   /v1/consenso/:token      — metadati del consenso del genitore
@@ -87,6 +88,38 @@ const corsHeaders = (origin: string) => ({
   "Access-Control-Allow-Origin": origin || "*",
   "Vary": "Origin",
 });
+
+// Root: chi apre l'URL del Worker nel browser pensando sia la console vede
+// una pagina che spiega la differenza e punta a Pages. Evita il 404 nudo.
+const URL_CONSOLE = "https://skillherz-crm.pages.dev";
+app.get("/", (c) =>
+  c.html(
+    `<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>CRM Skillherz — API</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body { font: 15px/1.5 -apple-system, system-ui, sans-serif; color: #1f2937; max-width: 540px; margin: 10vh auto; padding: 0 1.5rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
+  p { margin: .5rem 0; }
+  code { background: #f3f4f6; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+  a.btn { display: inline-block; margin-top: 1rem; padding: .55rem .9rem; background: #111827; color: #fff; border-radius: 6px; text-decoration: none; }
+  a.btn:hover { background: #374151; }
+  .muted { color: #6b7280; font-size: .85em; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>CRM Skillherz — API</h1>
+<p>Sei sull'endpoint dell'<strong>API</strong>, non sulla console.</p>
+<p>Per usare il CRM apri la console:</p>
+<a class="btn" href="${URL_CONSOLE}">Vai alla console</a>
+<p class="muted">Probe: <code>GET /health</code> · Endpoint client: <code>/v1/*</code></p>
+</body>
+</html>`,
+  ),
+);
 
 app.get("/health", (c) => c.json({ ok: true, servizio: "crm-api" }));
 

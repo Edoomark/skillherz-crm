@@ -19,7 +19,7 @@ export function Membri({ me }: { me: Membro }): JSX.Element {
   const [mostraForm, setMostraForm] = useState(false);
 
   if (q.isLoading)
-    return <div className="text-sm text-slate-500">Caricamento...</div>;
+    return <div className="text-sm text-brand-muted">Caricamento…</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
@@ -30,18 +30,23 @@ export function Membri({ me }: { me: Membro }): JSX.Element {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div className="bg-white border border-slate-200 rounded-md p-5 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Membri console</h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Un utente Supabase Auth entra nella console solo se e' qui con
-            stato <code>attivo</code>. L'associazione user_id ↔ email avviene
-            al primo login.
+      <div className="sh-card p-6 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="sh-section-label">Accessi console</div>
+          <h2 className="text-2xl font-extrabold tracking-tight mt-0.5">
+            <span className="sh-grad-text">Membri</span>
+          </h2>
+          <p className="text-sm text-brand-muted mt-2 leading-relaxed">
+            Un utente Supabase Auth entra nella console solo se è qui con stato{" "}
+            <code className="px-1.5 py-0.5 rounded bg-brand-bg text-brand-purple text-[11px]">
+              attivo
+            </code>
+            . L'associazione user_id ↔ email avviene al primo login.
           </p>
         </div>
         <button
           onClick={() => setMostraForm((v) => !v)}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+          className="sh-btn-primary px-4 py-2 text-sm shrink-0"
         >
           {mostraForm ? "chiudi" : "+ nuovo membro"}
         </button>
@@ -49,18 +54,18 @@ export function Membri({ me }: { me: Membro }): JSX.Element {
 
       {mostraForm && <FormNuovoMembro onFatto={() => setMostraForm(false)} />}
 
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+      <div className="sh-card overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="bg-brand-bg text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted">
             <tr>
-              <th className="px-3 py-2">Nome / email</th>
-              <th className="px-3 py-2">Ruoli</th>
-              <th className="px-3 py-2">Stato</th>
-              <th className="px-3 py-2">Onboarding</th>
-              <th className="px-3 py-2">Azioni</th>
+              <th className="px-4 py-3">Nome / email</th>
+              <th className="px-4 py-3">Ruoli</th>
+              <th className="px-4 py-3">Stato</th>
+              <th className="px-4 py-3">Onboarding</th>
+              <th className="px-4 py-3">Azioni</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-brand-border/70">
             {membri.map((m) => (
               <RigaMembro key={m.id} membro={m} meId={me.id} />
             ))}
@@ -89,16 +94,25 @@ function RigaMembro({
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["membri"] }),
   });
 
+  const statoClass =
+    membro.stato === "attivo"
+      ? "sh-badge-green"
+      : membro.stato === "sospeso"
+        ? "bg-amber-100 text-amber-800 border border-amber-200"
+        : "bg-slate-200 text-slate-600 border border-slate-300";
+
   return (
     <tr>
-      <td className="px-3 py-2">
-        <div className="font-medium">{membro.nome ?? membro.email}</div>
+      <td className="px-4 py-3">
+        <div className="font-semibold text-brand-text">
+          {membro.nome ?? membro.email}
+        </div>
         {membro.nome && (
-          <div className="text-xs text-slate-500">{membro.email}</div>
+          <div className="text-xs text-brand-muted">{membro.email}</div>
         )}
       </td>
-      <td className="px-3 py-2">
-        <div className="flex flex-wrap gap-1">
+      <td className="px-4 py-3">
+        <div className="flex flex-wrap gap-1.5">
           {RUOLI.map((r) => {
             const presente = membro.ruoli.includes(r);
             return (
@@ -112,10 +126,10 @@ function RigaMembro({
                   patch.mutate({ ruoli: nuovi });
                 }}
                 className={
-                  "text-xs px-1.5 py-0.5 rounded " +
+                  "text-[11px] px-2 py-0.5 rounded-full font-semibold tracking-wide transition-all " +
                   (presente
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-500") +
+                    ? "sh-grad-bg text-white shadow-brand"
+                    : "bg-brand-bg text-brand-muted border border-brand-border hover:text-brand-text") +
                   (sonoIo ? " cursor-not-allowed opacity-60" : "")
                 }
               >
@@ -125,35 +139,33 @@ function RigaMembro({
           })}
         </div>
       </td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-3">
         <span
           className={
-            "text-xs px-1.5 py-0.5 rounded font-medium " +
-            (membro.stato === "attivo"
-              ? "bg-green-100 text-green-800"
-              : membro.stato === "sospeso"
-                ? "bg-amber-100 text-amber-800"
-                : "bg-slate-200 text-slate-600")
+            "text-[11px] px-2.5 py-0.5 rounded-full font-semibold tracking-wide " +
+            statoClass
           }
         >
           {membro.stato}
         </span>
       </td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-3">
         {membro.onboarding_pending ? (
-          <span className="text-xs text-amber-700">in attesa primo login</span>
+          <span className="text-xs text-amber-700">
+            in attesa primo login
+          </span>
         ) : (
-          <span className="text-xs text-slate-500">associato</span>
+          <span className="text-xs text-brand-muted">associato</span>
         )}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-3">
         {sonoIo ? (
-          <span className="text-xs text-slate-400">tu</span>
+          <span className="text-xs text-brand-light">tu</span>
         ) : membro.stato === "attivo" ? (
           <button
             onClick={() => patch.mutate({ stato: "sospeso" })}
             disabled={patch.isPending}
-            className="text-xs text-amber-700 hover:underline disabled:opacity-50"
+            className="text-xs font-semibold text-amber-700 hover:underline disabled:opacity-50"
           >
             sospendi
           </button>
@@ -161,7 +173,7 @@ function RigaMembro({
           <button
             onClick={() => patch.mutate({ stato: "attivo" })}
             disabled={patch.isPending}
-            className="text-xs text-green-700 hover:underline disabled:opacity-50"
+            className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50"
           >
             riattiva
           </button>
@@ -191,33 +203,43 @@ function FormNuovoMembro({ onFatto }: { onFatto: () => void }): JSX.Element {
   });
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
+    <div className="rounded-brand sh-grad-soft border border-brand-border p-5 space-y-4">
+      <div className="sh-section-label">Nuovo membro</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">Email</span>
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Email
+          </span>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="utente@edoomark.com"
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </label>
         <label className="block">
-          <span className="text-sm font-medium text-slate-700">Nome</span>
+          <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Nome
+          </span>
           <input
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="opzionale"
-            className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </label>
       </div>
       <div>
-        <div className="text-sm font-medium text-slate-700">Ruoli</div>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-2">
+          Ruoli
+        </div>
+        <div className="flex flex-wrap gap-3">
           {RUOLI.map((r) => (
-            <label key={r} className="flex items-center gap-1 text-sm">
+            <label
+              key={r}
+              className="flex items-center gap-1.5 text-sm text-brand-text"
+            >
               <input
                 type="checkbox"
                 checked={ruoli.includes(r)}
@@ -226,6 +248,7 @@ function FormNuovoMembro({ onFatto }: { onFatto: () => void }): JSX.Element {
                     e.target.checked ? [...v, r] : v.filter((x) => x !== r),
                   );
                 }}
+                className="accent-brand-purple"
               />
               {r}
             </label>
@@ -241,14 +264,11 @@ function FormNuovoMembro({ onFatto }: { onFatto: () => void }): JSX.Element {
         <button
           onClick={() => crea.mutate()}
           disabled={crea.isPending || !email}
-          className="bg-slate-900 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="sh-btn-primary px-4 py-2 text-sm"
         >
-          {crea.isPending ? "Creo..." : "Crea"}
+          {crea.isPending ? "Creo…" : "Crea"}
         </button>
-        <button
-          onClick={onFatto}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-        >
+        <button onClick={onFatto} className="sh-btn-ghost px-4 py-2 text-sm">
           Annulla
         </button>
       </div>

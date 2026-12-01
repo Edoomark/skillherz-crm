@@ -16,7 +16,7 @@ export function Policy(): JSX.Element {
   });
 
   if (q.isLoading)
-    return <div className="text-sm text-slate-500">Caricamento...</div>;
+    return <div className="text-sm text-brand-muted">Caricamento…</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
@@ -27,11 +27,14 @@ export function Policy(): JSX.Element {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div className="bg-white border border-slate-200 rounded-md p-5">
-        <h2 className="text-xl font-semibold">Policy</h2>
-        <p className="text-sm text-slate-500 mt-1">
-          Pagine di informativa gestite dal CRM (D5 opzione A). I cookie
-          restano su Iubenda.
+      <div className="sh-card p-6">
+        <div className="sh-section-label">Informative</div>
+        <h2 className="text-2xl font-extrabold tracking-tight mt-0.5">
+          <span className="sh-grad-text">Policy</span>
+        </h2>
+        <p className="text-sm text-brand-muted mt-2 leading-relaxed">
+          Pagine di informativa gestite dal CRM (D5 opzione A). I cookie restano
+          su Iubenda.
         </p>
       </div>
 
@@ -56,24 +59,28 @@ function GruppoPolicy({
   const [mostraForm, setMostraForm] = useState(false);
   const pubblicata = versioni.find((v) => v.pubblicata_il !== null);
   return (
-    <section className="bg-white border border-slate-200 rounded-md p-5">
+    <section className="sh-card p-6">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium capitalize">{nome}</h3>
+        <div>
+          <div className="sh-section-label">Policy</div>
+          <h3 className="text-lg font-bold capitalize mt-0.5">{nome}</h3>
+        </div>
         <button
           onClick={() => setMostraForm((v) => !v)}
-          className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
+          className="sh-btn-ghost px-3.5 py-1.5 text-xs"
         >
           {mostraForm ? "chiudi" : "+ nuova versione"}
         </button>
       </div>
 
       {pubblicata ? (
-        <div className="mt-3 text-sm text-slate-600">
-          Pubblica attiva: <strong>v{pubblicata.numero}</strong> dal{" "}
+        <div className="mt-4 text-sm text-brand-text">
+          Pubblica attiva:{" "}
+          <strong>v{pubblicata.numero}</strong> dal{" "}
           {new Date(pubblicata.pubblicata_il!).toLocaleDateString("it-IT")}
         </div>
       ) : (
-        <div className="mt-3 text-sm text-amber-700">
+        <div className="mt-4 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-brand-sm px-3 py-2">
           Nessuna versione pubblica. Il GET pubblico ritorna 404 per ora.
         </div>
       )}
@@ -86,7 +93,7 @@ function GruppoPolicy({
       )}
 
       {versioni.length > 0 && (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-5 space-y-2">
           {versioni.map((v) => (
             <PolicyRow key={v.id} versione={v} />
           ))}
@@ -99,35 +106,35 @@ function GruppoPolicy({
 function PolicyRow({ versione }: { versione: PolicyVersione }): JSX.Element {
   const [espanso, setEspanso] = useState(false);
   return (
-    <li className="border border-slate-200 rounded-md p-3">
-      <div className="flex items-center justify-between">
+    <li className="border border-brand-border rounded-brand p-4 bg-white">
+      <div className="flex items-center justify-between gap-3">
         <div className="text-sm">
-          <span className="font-medium">v{versione.numero}</span>
+          <span className="font-bold text-brand-text">v{versione.numero}</span>
           {versione.pubblicata_il ? (
-            <span className="ml-2 text-xs bg-green-100 text-green-800 px-1.5 py-0.5 rounded">
+            <span className="ml-2 sh-badge-green text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
               pubblicata{" "}
               {new Date(versione.pubblicata_il).toLocaleDateString("it-IT")}
             </span>
           ) : (
-            <span className="ml-2 text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+            <span className="ml-2 sh-badge-purple text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
               bozza
             </span>
           )}
         </div>
         <button
           onClick={() => setEspanso((v) => !v)}
-          className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
+          className="text-xs font-semibold text-brand-purple hover:underline"
         >
           {espanso ? "nascondi" : "mostra testo"}
         </button>
       </div>
       {versione.note_modifiche && (
-        <div className="mt-1 text-xs text-slate-500">
+        <div className="mt-1.5 text-xs text-brand-muted">
           Note: {versione.note_modifiche}
         </div>
       )}
       {espanso && (
-        <pre className="mt-2 text-xs bg-slate-50 border border-slate-200 rounded p-3 whitespace-pre-wrap">
+        <pre className="mt-3 text-xs bg-brand-bg border border-brand-border rounded-brand-sm p-3 whitespace-pre-wrap font-mono text-brand-text">
           {versione.testo}
         </pre>
       )}
@@ -162,29 +169,29 @@ function FormNuovaVersionePolicy({
   });
 
   return (
-    <div className="mt-4 border border-slate-200 rounded-md p-4 bg-slate-50 space-y-4">
+    <div className="mt-4 rounded-brand sh-grad-soft border border-brand-border p-5 space-y-4">
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Testo (markdown)
         </span>
         <textarea
           value={testo}
           onChange={(e) => setTesto(e.target.value)}
           rows={10}
-          placeholder="scrivi la policy..."
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
+          placeholder="scrivi la policy…"
+          className="sh-input w-full px-3.5 py-2 text-sm font-mono"
         />
       </label>
 
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Note modifiche (opzionale)
         </span>
         <input
           value={noteModifiche}
           onChange={(e) => setNoteModifiche(e.target.value)}
           placeholder="es. aggiornato il periodo di conservazione a 24 mesi"
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
 
@@ -193,8 +200,9 @@ function FormNuovaVersionePolicy({
           type="checkbox"
           checked={pubblicaSubito}
           onChange={(e) => setPubblicaSubito(e.target.checked)}
+          className="accent-brand-purple"
         />
-        <span className="text-sm text-slate-700">
+        <span className="text-sm text-brand-text">
           Pubblica subito (altrimenti resta bozza)
         </span>
       </label>
@@ -209,14 +217,15 @@ function FormNuovaVersionePolicy({
         <button
           onClick={() => crea.mutate()}
           disabled={crea.isPending || !testo}
-          className="bg-slate-900 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="sh-btn-primary px-4 py-2 text-sm"
         >
-          {crea.isPending ? "Creo..." : pubblicaSubito ? "Crea e pubblica" : "Crea bozza"}
+          {crea.isPending
+            ? "Creo…"
+            : pubblicaSubito
+              ? "Crea e pubblica"
+              : "Crea bozza"}
         </button>
-        <button
-          onClick={onFatto}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-        >
+        <button onClick={onFatto} className="sh-btn-ghost px-4 py-2 text-sm">
           Annulla
         </button>
       </div>

@@ -15,7 +15,7 @@ export function Clienti(): JSX.Element {
   const [mostraForm, setMostraForm] = useState(false);
 
   if (q.isLoading)
-    return <div className="text-sm text-slate-500">Caricamento...</div>;
+    return <div className="text-sm text-brand-muted">Caricamento…</div>;
   if (q.error)
     return (
       <div className="text-sm text-red-700">
@@ -26,19 +26,27 @@ export function Clienti(): JSX.Element {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div className="bg-white border border-slate-200 rounded-md p-5 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Clienti</h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Chi commissiona un sito. <code>titolare</code> = proprietario dei
-            dati (es. Edoomark per le landing Skillherz).{" "}
-            <code>responsabile</code> = Edoomark eroga il servizio su dati di
-            cui il cliente e' titolare (default per siti di clienti terzi).
+      <div className="sh-card p-6 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="sh-section-label">Anagrafica</div>
+          <h2 className="text-2xl font-extrabold tracking-tight mt-0.5">
+            <span className="sh-grad-text">Clienti</span>
+          </h2>
+          <p className="text-sm text-brand-muted mt-2 leading-relaxed">
+            Chi commissiona un sito.{" "}
+            <code className="px-1.5 py-0.5 rounded bg-brand-bg text-brand-purple text-[11px]">
+              titolare
+            </code>{" "}
+            = proprietario dei dati (es. Edoomark per le landing SkillHerz).{" "}
+            <code className="px-1.5 py-0.5 rounded bg-brand-bg text-brand-purple text-[11px]">
+              responsabile
+            </code>{" "}
+            = Edoomark eroga il servizio su dati di cui il cliente è titolare.
           </p>
         </div>
         <button
           onClick={() => setMostraForm((v) => !v)}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+          className="sh-btn-primary px-4 py-2 text-sm shrink-0"
         >
           {mostraForm ? "chiudi" : "+ nuovo cliente"}
         </button>
@@ -46,25 +54,25 @@ export function Clienti(): JSX.Element {
 
       {mostraForm && <FormNuovoCliente onFatto={() => setMostraForm(false)} />}
 
-      <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+      <div className="sh-card overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="bg-brand-bg text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted">
             <tr>
-              <th className="px-3 py-2">Nome</th>
-              <th className="px-3 py-2">Ruolo privacy</th>
-              <th className="px-3 py-2">Siti</th>
-              <th className="px-3 py-2">Accordo</th>
-              <th className="px-3 py-2">Creato</th>
+              <th className="px-4 py-3">Nome</th>
+              <th className="px-4 py-3">Ruolo privacy</th>
+              <th className="px-4 py-3">Siti</th>
+              <th className="px-4 py-3">Accordo</th>
+              <th className="px-4 py-3">Creato</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-brand-border/70">
             {clienti.map((c) => (
               <RigaCliente key={c.id} cliente={c} />
             ))}
             {clienti.length === 0 && (
               <tr>
                 <td
-                  className="px-3 py-4 text-sm text-slate-500"
+                  className="px-4 py-6 text-sm text-brand-muted text-center"
                   colSpan={5}
                 >
                   Nessun cliente ancora. Il primo va creato prima di qualunque
@@ -81,25 +89,29 @@ export function Clienti(): JSX.Element {
 
 function RigaCliente({ cliente }: { cliente: Cliente }): JSX.Element {
   return (
-    <tr>
-      <td className="px-3 py-2 font-medium">{cliente.nome}</td>
-      <td className="px-3 py-2">
+    <tr className="sh-row">
+      <td className="px-4 py-3 font-semibold text-brand-text">
+        {cliente.nome}
+      </td>
+      <td className="px-4 py-3">
         <span
           className={
-            "text-xs px-1.5 py-0.5 rounded " +
+            "text-[11px] px-2 py-0.5 rounded-full font-semibold tracking-wide " +
             (cliente.ruolo_privacy === "titolare"
-              ? "bg-blue-100 text-blue-800"
-              : "bg-amber-100 text-amber-800")
+              ? "sh-badge-blue"
+              : "sh-badge-purple")
           }
         >
           {cliente.ruolo_privacy}
         </span>
       </td>
-      <td className="px-3 py-2 text-slate-600">{cliente.totale_siti}</td>
-      <td className="px-3 py-2 text-slate-500 text-xs">
+      <td className="px-4 py-3 text-brand-text font-medium">
+        {cliente.totale_siti}
+      </td>
+      <td className="px-4 py-3 text-brand-muted text-xs">
         {cliente.riferimento_accordo ?? "—"}
       </td>
-      <td className="px-3 py-2 text-slate-500 text-xs">
+      <td className="px-4 py-3 text-brand-muted text-xs">
         {new Date(cliente.creato_il).toLocaleDateString()}
       </td>
     </tr>
@@ -135,21 +147,23 @@ function FormNuovoCliente({
   });
 
   return (
-    <div className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
-      <h3 className="text-sm font-semibold">Nuovo cliente</h3>
+    <div className="sh-card p-6 space-y-4">
+      <div className="sh-section-label">Nuovo cliente</div>
 
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">Nome</span>
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+          Nome
+        </span>
         <input
           value={nome}
           onChange={(e) => setNome(e.target.value)}
           placeholder="es. Uniacque"
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
 
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Ruolo privacy
         </span>
         <select
@@ -157,7 +171,7 @@ function FormNuovoCliente({
           onChange={(e) =>
             setRuoloPrivacy(e.target.value as "titolare" | "responsabile")
           }
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         >
           <option value="responsabile">
             responsabile del trattamento (default clienti terzi)
@@ -167,31 +181,31 @@ function FormNuovoCliente({
       </label>
 
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Riferimento accordo (opzionale)
         </span>
         <input
           value={riferimentoAccordo}
           onChange={(e) => setRiferimentoAccordo(e.target.value)}
           placeholder="es. DPA-2026-001"
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
 
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">
+        <span className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
           Note (opzionale)
         </span>
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={2}
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="sh-input w-full px-3.5 py-2 text-sm"
         />
       </label>
 
       {crea.error && (
-        <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">
+        <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-brand-sm px-3 py-2">
           {crea.error instanceof Error ? crea.error.message : "errore"}
         </div>
       )}
@@ -200,14 +214,11 @@ function FormNuovoCliente({
         <button
           onClick={() => crea.mutate()}
           disabled={crea.isPending || !nome.trim()}
-          className="bg-slate-900 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="sh-btn-primary px-4 py-2 text-sm"
         >
-          {crea.isPending ? "Creo..." : "Crea cliente"}
+          {crea.isPending ? "Creo…" : "Crea cliente"}
         </button>
-        <button
-          onClick={onFatto}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-        >
+        <button onClick={onFatto} className="sh-btn-ghost px-4 py-2 text-sm">
           Annulla
         </button>
       </div>

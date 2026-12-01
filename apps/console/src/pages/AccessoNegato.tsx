@@ -7,20 +7,25 @@ export function AccessoNegato({ email }: { email: string }): JSX.Element {
 
   return (
     <div className="min-h-full flex items-center justify-center p-6">
-      <div className="w-full max-w-sm bg-white rounded-lg shadow-sm border border-slate-200 p-6 space-y-4">
-        <div>
-          <h1 className="text-xl font-semibold">Accesso non autorizzato</h1>
-          <p className="text-sm text-slate-500 mt-2">
-            L'utente <strong>{email}</strong> e' autenticato, ma non e' presente
-            tra i membri attivi della console CRM.
-          </p>
-          <p className="text-sm text-slate-500 mt-2">
-            Chiedi a chi gestisce il CRM di aggiungerti a <code>crm.membri</code>.
-          </p>
-        </div>
+      <div className="w-full max-w-md sh-card p-7 space-y-5">
+        <div className="sh-section-label">Accesso non autorizzato</div>
+        <h1 className="text-2xl font-extrabold tracking-tight">
+          Non sei ancora <span className="sh-grad-text">tra i membri</span>
+        </h1>
+        <p className="text-sm text-brand-muted leading-relaxed">
+          L'utente <strong className="text-brand-text">{email}</strong> è
+          autenticato ma non è presente tra i membri attivi della console CRM.
+        </p>
+        <p className="text-sm text-brand-muted leading-relaxed">
+          Chiedi a chi gestisce il CRM di aggiungerti a{" "}
+          <code className="px-1.5 py-0.5 rounded bg-brand-bg text-brand-purple text-[12px]">
+            crm.membri
+          </code>
+          .
+        </p>
         <button
           onClick={logout}
-          className="w-full bg-slate-200 text-slate-900 rounded-md px-3 py-2 text-sm font-medium hover:bg-slate-300"
+          className="sh-btn-ghost w-full px-4 py-2.5 text-sm"
         >
           Esci
         </button>

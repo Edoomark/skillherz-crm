@@ -35,10 +35,19 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+          <div className="sh-section-label">Inbox</div>
+          <h2 className="text-2xl font-extrabold tracking-tight">
+            <span className="sh-grad-text">Contatti</span>
+          </h2>
+        </div>
+      </div>
+
+      <div className="sh-card p-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
             Stato
           </label>
           <select
@@ -47,7 +56,7 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
               setStato(e.target.value as StatoInvio | "tutti");
               setOffset(0);
             }}
-            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            className="sh-input px-2.5 py-2 text-sm"
           >
             {STATI.map((s) => (
               <option key={s} value={s}>
@@ -56,8 +65,8 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
             ))}
           </select>
         </div>
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+        <div className="flex-1 min-w-[220px]">
+          <label className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
             Cerca (email, nome, campagna)
           </label>
           <input
@@ -66,29 +75,29 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
               setQ(e.target.value);
               setOffset(0);
             }}
-            placeholder="scrivi per filtrare..."
-            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            placeholder="scrivi per filtrare…"
+            className="sh-input w-full px-3.5 py-2 text-sm"
           />
         </div>
         <button
           onClick={() => query.refetch()}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+          className="sh-btn-ghost px-4 py-2 text-sm"
         >
           Aggiorna
         </button>
       </div>
 
       {query.isLoading && (
-        <div className="text-sm text-slate-500">Caricamento...</div>
+        <div className="text-sm text-brand-muted">Caricamento…</div>
       )}
       {query.error && (
-        <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+        <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-brand-sm px-3 py-2">
           {query.error instanceof Error ? query.error.message : "errore"}
         </div>
       )}
       {query.data && (
         <>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-brand-muted">
             {query.data.totale} risultat{query.data.totale === 1 ? "o" : "i"}
             {query.data.totale > query.data.righe.length &&
               ` (mostro ${query.data.righe.length})`}
@@ -118,60 +127,60 @@ function TabellaContatti({
 }): JSX.Element {
   if (righe.length === 0) {
     return (
-      <div className="text-sm text-slate-500 bg-white border border-slate-200 rounded-md p-6 text-center">
+      <div className="text-sm text-brand-muted sh-card p-8 text-center">
         Nessun contatto trovato con questi filtri.
       </div>
     );
   }
   return (
-    <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+    <div className="sh-card overflow-hidden">
       <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+        <thead className="bg-brand-bg text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted">
           <tr>
-            <th className="px-3 py-2">Data</th>
-            <th className="px-3 py-2">Nome</th>
-            <th className="px-3 py-2">Email</th>
-            <th className="px-3 py-2">Modulo</th>
-            <th className="px-3 py-2">Campagna</th>
-            <th className="px-3 py-2">Stato</th>
+            <th className="px-4 py-3">Data</th>
+            <th className="px-4 py-3">Nome</th>
+            <th className="px-4 py-3">Email</th>
+            <th className="px-4 py-3">Modulo</th>
+            <th className="px-4 py-3">Campagna</th>
+            <th className="px-4 py-3">Stato</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-brand-border/70">
           {righe.map((r) => (
             <tr
               key={r.id}
-              className="hover:bg-slate-50 cursor-pointer"
+              className="sh-row cursor-pointer"
               onClick={() => onApriContatto(r.id)}
             >
-              <td className="px-3 py-2 text-slate-500 whitespace-nowrap">
+              <td className="px-4 py-3 text-brand-muted whitespace-nowrap">
                 {formatData(r.creato_il)}
               </td>
-              <td className="px-3 py-2">
+              <td className="px-4 py-3 text-brand-text font-medium">
                 {r.pii_riservate ? (
-                  <span className="text-slate-400 italic">
+                  <span className="text-brand-light italic">
                     riservato (consenso pending)
                   </span>
                 ) : (
-                  [r.nome, r.cognome].filter(Boolean).join(" ") || "-"
+                  [r.nome, r.cognome].filter(Boolean).join(" ") || "—"
                 )}
               </td>
-              <td className="px-3 py-2">
+              <td className="px-4 py-3 text-brand-text">
                 {r.pii_riservate ? (
-                  <span className="text-slate-400">***</span>
+                  <span className="text-brand-light">***</span>
                 ) : (
-                  r.email || "-"
+                  r.email || "—"
                 )}
               </td>
-              <td className="px-3 py-2 text-slate-600">
+              <td className="px-4 py-3 text-brand-muted">
                 {r.modulo_nome}
                 {r.prova && (
-                  <span className="ml-1 text-xs bg-amber-100 text-amber-800 px-1 rounded">
+                  <span className="sh-badge-pink ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
                     test
                   </span>
                 )}
               </td>
-              <td className="px-3 py-2 text-slate-600">{r.campagna || "-"}</td>
-              <td className="px-3 py-2">
+              <td className="px-4 py-3 text-brand-muted">{r.campagna || "—"}</td>
+              <td className="px-4 py-3">
                 <BadgeStato stato={r.stato} />
               </td>
             </tr>
@@ -184,15 +193,21 @@ function TabellaContatti({
 
 function BadgeStato({ stato }: { stato: StatoInvio }): JSX.Element {
   const colori: Record<StatoInvio, string> = {
-    nuovo: "bg-blue-100 text-blue-800",
-    contattato: "bg-green-100 text-green-800",
-    archiviato: "bg-slate-200 text-slate-700",
-    spam: "bg-red-100 text-red-800",
-    in_attesa_consenso: "bg-amber-100 text-amber-800",
-    consenso_rifiutato: "bg-slate-100 text-slate-500",
+    nuovo: "sh-badge-blue",
+    contattato: "sh-badge-green",
+    archiviato: "bg-slate-200 text-slate-700 border border-slate-300",
+    spam: "bg-red-100 text-red-700 border border-red-200",
+    in_attesa_consenso: "bg-amber-100 text-amber-800 border border-amber-200",
+    consenso_rifiutato:
+      "bg-slate-100 text-slate-500 border border-slate-200",
   };
   return (
-    <span className={"px-2 py-0.5 rounded text-xs font-medium " + colori[stato]}>
+    <span
+      className={
+        "px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide " +
+        colori[stato]
+      }
+    >
       {stato}
     </span>
   );
@@ -214,21 +229,21 @@ function Paginazione({
   const paginaTotale = Math.ceil(totale / limit);
   return (
     <div className="flex items-center justify-between text-sm">
-      <div className="text-slate-500">
+      <div className="text-brand-muted">
         Pagina {paginaCorrente} di {paginaTotale}
       </div>
       <div className="flex gap-2">
         <button
           disabled={offset === 0}
           onClick={() => onCambia(Math.max(0, offset - limit))}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
+          className="sh-btn-ghost px-4 py-1.5 text-sm"
         >
           Precedente
         </button>
         <button
           disabled={offset + limit >= totale}
           onClick={() => onCambia(offset + limit)}
-          className="rounded-md border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
+          className="sh-btn-ghost px-4 py-1.5 text-sm"
         >
           Successiva
         </button>
