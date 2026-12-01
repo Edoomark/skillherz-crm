@@ -3,10 +3,10 @@
 > Snapshot del presente. Si legge in 30 secondi all'inizio di ogni sessione.
 > Aggiornato dopo ogni commit (REGOLE.md #1).
 
-**Ultimo aggiornamento:** 2026-11-17
-**Ramo corrente:** `docs/governance-progetto`
-**Ultimo commit:** `084864f fix(console): kit PDF — testo troncato nei blocchi codice`
-**Ultimo commit tecnico:** `084864f fix(console): kit PDF — testo troncato nei blocchi codice`
+**Ultimo aggiornamento:** 2026-12-01
+**Ramo corrente:** `docs/governance-progetto` (PR #1 mergiata su `main` → `94bc5e8`)
+**Ultimo commit:** `94bc5e8 Merge pull request #1 from Edoomark/docs/governance-progetto`
+**Ultimo commit tecnico:** `78e83b0 feat(console): applica design system Skillherz al CRM`
 **Fasi piano:** 1 ✅, 2 ✅, 3 ✅ (deploy prod end-to-end, convivenza landing orientamento live, prima integrazione cliente terzo Uniacque validata), 5 ✅ locale, 6 ✅, 7 ✅ locale.
 
 ## URL produzione
@@ -59,6 +59,20 @@ End-to-end verificato in sessione:
 
 - **orientamento** di `landingpage.skillherz.com`: patch `d9d7f13` nel repo `skillherz-landing` (PR #1 merged). Seconda fetch fire-and-forget verso il CRM accanto all'Apps Script. Primo invio reale shadow registrato in `crm.invii` con `prova=true`.
 - **Uniacque** (cliente terzo, sito `uniacque-scuole.pages.dev`): kit PDF generato dalla console, prompt incollato in un AI assistant → integrazione riuscita al primo colpo (confermato da utente). Validato il flusso "zero accessi DB per sviluppatore terzo".
+
+## Deploy 2026-12-01
+
+PR #1 (`Edoomark/skillherz-crm`) mergiata su `main`, Worker + Pages deployati automaticamente via Git Integration.
+
+- **Design system Skillherz applicato alla console** (`78e83b0`). Palette brand (blue `#3B5BDB`, purple `#7B3FC4`, pink `#E040A0`, green `#10B981`), font Plus Jakarta Sans, radius 16/10, shadow brand. Utility CSS `sh-grad-text/bg/soft`, `sh-card`, `sh-btn-ghost`, `sh-section-label`. Ridisegnate tutte le pagine (Login, Dashboard, Clienti, Contatti, SchedaContatto, Moduli, DettaglioModulo, NuovoSito, Policy, Membri, AccessoNegato). Kit PDF rifatto con la stessa palette (barra gradient in testata, viola sui numeri sezione, rosa sugli asterischi). Chiude il TODO aperto in `b1cd5ed`.
+- **Worker `GET /` informativo** (`a61f3fb`). Chi apriva l'URL del Worker nel browser vedeva "404 Not Found" nudo (segnalato da Paolo Ferrari). Ora risponde una pagina HTML minimale che spiega di essere l'API e linka alla console. `URL_CONSOLE` in `apps/api/src/index.ts:94` da aggiornare quando ci sarà un dominio custom.
+- **Seed censimento prod** (`7765a8f`). Nuovo `supabase/seed/00_censimento.sql`, 5 query puro SELECT (clienti, siti per cliente, moduli con versione attiva + chiavi, invii per modulo, candidati a pulizia per nome "prova/test/demo"). Strumento diagnostico per il SQL Editor.
+- **Membro console aggiunto**: `paolo.ferrari@edoomark.com` → riga in `crm.membri` con `ruoli=['sviluppo','approvatore']`, `stato=attivo` (via SQL diretto, `user_id` risolto da `auth.users` perché Paolo si era già autenticato).
+
+Verifiche post-deploy:
+- `GET /` 200 con la nuova pagina HTML.
+- `GET /health` 200 `{"ok":true,"servizio":"crm-api"}`.
+- `https://skillherz-crm.pages.dev` 200 con il nuovo look.
 
 ## Blocchi attivi
 
