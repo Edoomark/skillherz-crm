@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, type RigaInvio, type RispostaListaInvii, type StatoInvio } from "../api";
+import {
+  apiGet,
+  type RigaInvio,
+  type RispostaListaInvii,
+  type RispostaSiti,
+  type Sito,
+  type StatoInvio,
+} from "../api";
 
 const STATI: Array<StatoInvio | "tutti"> = [
   "tutti",
@@ -18,15 +25,36 @@ type Props = {
 
 export function Contatti({ onApriContatto }: Props): JSX.Element {
   const [stato, setStato] = useState<StatoInvio | "tutti">("nuovo");
+  const [sitoId, setSitoId] = useState("");
+  const [moduloId, setModuloId] = useState("");
   const [q, setQ] = useState("");
   const [limit] = useState(50);
   const [offset, setOffset] = useState(0);
 
+  const sitiQuery = useQuery({
+    queryKey: ["siti"],
+    queryFn: () => apiGet<RispostaSiti>("/v1/siti"),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const moduliFiltrati = useMemo(() => {
+    if (!sitiQuery.data) return [];
+    if (!sitoId) {
+      return sitiQuery.data.siti.flatMap((s: Sito) =>
+        s.moduli.map((m) => ({ ...m, sito_nome: s.nome })),
+      );
+    }
+    const sito = sitiQuery.data.siti.find((s: Sito) => s.id === sitoId);
+    return sito ? sito.moduli.map((m) => ({ ...m, sito_nome: sito.nome })) : [];
+  }, [sitiQuery.data, sitoId]);
+
   const query = useQuery({
-    queryKey: ["invii", { stato, q, limit, offset }],
+    queryKey: ["invii", { stato, sitoId, moduloId, q, limit, offset }],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (stato !== "tutti") params.set("stato", stato);
+      if (sitoId) params.set("sito_id", sitoId);
+      if (moduloId) params.set("modulo_id", moduloId);
       if (q.trim()) params.set("q", q.trim());
       params.set("limit", String(limit));
       params.set("offset", String(offset));
@@ -61,6 +89,47 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
             {STATI.map((s) => (
               <option key={s} value={s}>
                 {s === "tutti" ? "tutti gli stati" : s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Sito
+          </label>
+          <select
+            value={sitoId}
+            onChange={(e) => {
+              setSitoId(e.target.value);
+              setModuloId("");
+              setOffset(0);
+            }}
+            className="sh-input px-2.5 py-2 text-sm"
+          >
+            <option value="">tutti i siti</option>
+            {sitiQuery.data?.siti.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-1">
+            Modulo
+          </label>
+          <select
+            value={moduloId}
+            onChange={(e) => {
+              setModuloId(e.target.value);
+              setOffset(0);
+            }}
+            className="sh-input px-2.5 py-2 text-sm"
+          >
+            <option value="">tutti i moduli</option>
+            {moduliFiltrati.map((m) => (
+              <option key={m.id} value={m.id}>
+                {sitoId ? m.nome : `${m.sito_nome} — ${m.nome}`}
               </option>
             ))}
           </select>
@@ -140,6 +209,7 @@ function TabellaContatti({
             <th className="px-4 py-3">Data</th>
             <th className="px-4 py-3">Nome</th>
             <th className="px-4 py-3">Email</th>
+            <th className="px-4 py-3">Sito</th>
             <th className="px-4 py-3">Modulo</th>
             <th className="px-4 py-3">Campagna</th>
             <th className="px-4 py-3">Stato</th>
@@ -171,6 +241,7 @@ function TabellaContatti({
                   r.email || "—"
                 )}
               </td>
+              <td className="px-4 py-3 text-brand-muted">{r.sito_nome}</td>
               <td className="px-4 py-3 text-brand-muted">
                 {r.modulo_nome}
                 {r.prova && (
