@@ -93,6 +93,7 @@ export type RigaInvio = {
   maggiore_14: boolean | null;
   prova: boolean;
   pii_riservate: boolean;
+  dati_specifici: Record<string, unknown>;
 };
 
 export type RispostaListaInvii = {

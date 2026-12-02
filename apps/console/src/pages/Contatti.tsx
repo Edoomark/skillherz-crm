@@ -19,17 +19,33 @@ const STATI: Array<StatoInvio | "tutti"> = [
   "consenso_rifiutato",
 ];
 
+const COLONNE_STANDARD = [
+  { key: "creato_il", label: "Data", default: true },
+  { key: "nome", label: "Nome", default: true },
+  { key: "email", label: "Email", default: true },
+  { key: "telefono", label: "Telefono", default: false },
+  { key: "sito_nome", label: "Sito", default: true },
+  { key: "modulo_nome", label: "Modulo", default: true },
+  { key: "campagna", label: "Campagna", default: true },
+  { key: "stato", label: "Stato", default: true },
+] as const;
+
 type Props = {
   onApriContatto: (id: string) => void;
 };
 
 export function Contatti({ onApriContatto }: Props): JSX.Element {
-  const [stato, setStato] = useState<StatoInvio | "tutti">("nuovo");
+  const [stato, setStato] = useState<StatoInvio | "tutti">("tutti");
   const [sitoId, setSitoId] = useState("");
   const [moduloId, setModuloId] = useState("");
   const [q, setQ] = useState("");
   const [limit] = useState(50);
   const [offset, setOffset] = useState(0);
+
+  const [colonneVisibili, setColonneVisibili] = useState<Set<string>>(
+    () => new Set(COLONNE_STANDARD.filter((c) => c.default).map((c) => c.key)),
+  );
+  const [campiExtra, setCampiExtra] = useState<Set<string>>(new Set());
 
   const sitiQuery = useQuery({
     queryKey: ["siti"],
@@ -61,6 +77,36 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
       return apiGet<RispostaListaInvii>("/v1/invii?" + params.toString());
     },
   });
+
+  // Estrai tutti i nomi di campo da dati_specifici presenti nei risultati
+  const chiaviDatiSpecifici = useMemo(() => {
+    if (!query.data) return [];
+    const set = new Set<string>();
+    for (const r of query.data.righe) {
+      if (r.dati_specifici) {
+        for (const k of Object.keys(r.dati_specifici)) set.add(k);
+      }
+    }
+    return Array.from(set).sort();
+  }, [query.data]);
+
+  function toggleColonna(key: string) {
+    setColonneVisibili((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleCampoExtra(key: string) {
+    setCampiExtra((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -156,6 +202,53 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
         </button>
       </div>
 
+      {/* Box toggle colonne */}
+      <div className="sh-card p-4">
+        <div className="text-[11px] font-semibold tracking-wide uppercase text-brand-muted mb-2">
+          Colonne visibili
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {COLONNE_STANDARD.map((c) => (
+            <label
+              key={c.key}
+              className={
+                "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium cursor-pointer select-none border transition-colors " +
+                (colonneVisibili.has(c.key)
+                  ? "bg-brand-primary/10 text-brand-primary border-brand-primary/30"
+                  : "bg-brand-bg text-brand-muted border-brand-border")
+              }
+            >
+              <input
+                type="checkbox"
+                checked={colonneVisibili.has(c.key)}
+                onChange={() => toggleColonna(c.key)}
+                className="sr-only"
+              />
+              {c.label}
+            </label>
+          ))}
+          {chiaviDatiSpecifici.map((k) => (
+            <label
+              key={"ds_" + k}
+              className={
+                "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium cursor-pointer select-none border transition-colors " +
+                (campiExtra.has(k)
+                  ? "bg-purple-100 text-purple-700 border-purple-300"
+                  : "bg-brand-bg text-brand-muted border-brand-border")
+              }
+            >
+              <input
+                type="checkbox"
+                checked={campiExtra.has(k)}
+                onChange={() => toggleCampoExtra(k)}
+                className="sr-only"
+              />
+              {k}
+            </label>
+          ))}
+        </div>
+      </div>
+
       {query.isLoading && (
         <div className="text-sm text-brand-muted">Caricamento…</div>
       )}
@@ -174,6 +267,8 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
           <TabellaContatti
             righe={query.data.righe}
             onApriContatto={onApriContatto}
+            colonneVisibili={colonneVisibili}
+            campiExtra={campiExtra}
           />
           <Paginazione
             totale={query.data.totale}
@@ -190,9 +285,13 @@ export function Contatti({ onApriContatto }: Props): JSX.Element {
 function TabellaContatti({
   righe,
   onApriContatto,
+  colonneVisibili,
+  campiExtra,
 }: {
   righe: RigaInvio[];
   onApriContatto: (id: string) => void;
+  colonneVisibili: Set<string>;
+  campiExtra: Set<string>;
 }): JSX.Element {
   if (righe.length === 0) {
     return (
@@ -201,18 +300,43 @@ function TabellaContatti({
       </div>
     );
   }
+
+  const campiExtraArr = Array.from(campiExtra).sort();
+
   return (
-    <div className="sh-card overflow-hidden">
+    <div className="sh-card overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-brand-bg text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted">
           <tr>
-            <th className="px-4 py-3">Data</th>
-            <th className="px-4 py-3">Nome</th>
-            <th className="px-4 py-3">Email</th>
-            <th className="px-4 py-3">Sito</th>
-            <th className="px-4 py-3">Modulo</th>
-            <th className="px-4 py-3">Campagna</th>
-            <th className="px-4 py-3">Stato</th>
+            {colonneVisibili.has("creato_il") && (
+              <th className="px-4 py-3">Data</th>
+            )}
+            {colonneVisibili.has("nome") && (
+              <th className="px-4 py-3">Nome</th>
+            )}
+            {colonneVisibili.has("email") && (
+              <th className="px-4 py-3">Email</th>
+            )}
+            {colonneVisibili.has("telefono") && (
+              <th className="px-4 py-3">Telefono</th>
+            )}
+            {colonneVisibili.has("sito_nome") && (
+              <th className="px-4 py-3">Sito</th>
+            )}
+            {colonneVisibili.has("modulo_nome") && (
+              <th className="px-4 py-3">Modulo</th>
+            )}
+            {colonneVisibili.has("campagna") && (
+              <th className="px-4 py-3">Campagna</th>
+            )}
+            {campiExtraArr.map((k) => (
+              <th key={k} className="px-4 py-3">
+                {k}
+              </th>
+            ))}
+            {colonneVisibili.has("stato") && (
+              <th className="px-4 py-3">Stato</th>
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-brand-border/70">
@@ -222,38 +346,70 @@ function TabellaContatti({
               className="sh-row cursor-pointer"
               onClick={() => onApriContatto(r.id)}
             >
-              <td className="px-4 py-3 text-brand-muted whitespace-nowrap">
-                {formatData(r.creato_il)}
-              </td>
-              <td className="px-4 py-3 text-brand-text font-medium">
-                {r.pii_riservate ? (
-                  <span className="text-brand-light italic">
-                    riservato (consenso pending)
-                  </span>
-                ) : (
-                  [r.nome, r.cognome].filter(Boolean).join(" ") || "—"
-                )}
-              </td>
-              <td className="px-4 py-3 text-brand-text">
-                {r.pii_riservate ? (
-                  <span className="text-brand-light">***</span>
-                ) : (
-                  r.email || "—"
-                )}
-              </td>
-              <td className="px-4 py-3 text-brand-muted">{r.sito_nome}</td>
-              <td className="px-4 py-3 text-brand-muted">
-                {r.modulo_nome}
-                {r.prova && (
-                  <span className="sh-badge-pink ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                    test
-                  </span>
-                )}
-              </td>
-              <td className="px-4 py-3 text-brand-muted">{r.campagna || "—"}</td>
-              <td className="px-4 py-3">
-                <BadgeStato stato={r.stato} />
-              </td>
+              {colonneVisibili.has("creato_il") && (
+                <td className="px-4 py-3 text-brand-muted whitespace-nowrap">
+                  {formatData(r.creato_il)}
+                </td>
+              )}
+              {colonneVisibili.has("nome") && (
+                <td className="px-4 py-3 text-brand-text font-medium">
+                  {r.pii_riservate ? (
+                    <span className="text-brand-light italic">
+                      riservato (consenso pending)
+                    </span>
+                  ) : (
+                    [r.nome, r.cognome].filter(Boolean).join(" ") || "—"
+                  )}
+                </td>
+              )}
+              {colonneVisibili.has("email") && (
+                <td className="px-4 py-3 text-brand-text">
+                  {r.pii_riservate ? (
+                    <span className="text-brand-light">***</span>
+                  ) : (
+                    r.email || "—"
+                  )}
+                </td>
+              )}
+              {colonneVisibili.has("telefono") && (
+                <td className="px-4 py-3 text-brand-muted">
+                  {r.pii_riservate ? (
+                    <span className="text-brand-light">***</span>
+                  ) : (
+                    r.telefono || "—"
+                  )}
+                </td>
+              )}
+              {colonneVisibili.has("sito_nome") && (
+                <td className="px-4 py-3 text-brand-muted">{r.sito_nome}</td>
+              )}
+              {colonneVisibili.has("modulo_nome") && (
+                <td className="px-4 py-3 text-brand-muted">
+                  {r.modulo_nome}
+                  {r.prova && (
+                    <span className="sh-badge-pink ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                      test
+                    </span>
+                  )}
+                </td>
+              )}
+              {colonneVisibili.has("campagna") && (
+                <td className="px-4 py-3 text-brand-muted">
+                  {r.campagna || "—"}
+                </td>
+              )}
+              {campiExtraArr.map((k) => (
+                <td key={k} className="px-4 py-3 text-brand-muted">
+                  {r.dati_specifici?.[k] != null
+                    ? String(r.dati_specifici[k])
+                    : "—"}
+                </td>
+              ))}
+              {colonneVisibili.has("stato") && (
+                <td className="px-4 py-3">
+                  <BadgeStato stato={r.stato} />
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

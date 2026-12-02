@@ -877,13 +877,15 @@ app.get("/v1/invii", async (c) => {
         sito_nome: string;
         maggiore_14: boolean | null;
         prova: boolean;
+        dati_specifici: Record<string, unknown>;
       }[]
     >`
       select i.id, i.creato_il, i.stato,
              i.email, i.nome, i.cognome, i.telefono, i.campagna,
              i.modulo_id, m.nome as modulo_nome,
              i.sito_id,   s.nome as sito_nome,
-             i.maggiore_14, i.prova
+             i.maggiore_14, i.prova,
+             i.dati_specifici
       from crm.invii i
       join crm.moduli m on m.id = i.modulo_id
       join crm.siti   s on s.id = i.sito_id
@@ -926,6 +928,7 @@ app.get("/v1/invii", async (c) => {
         maggiore_14: r.maggiore_14,
         prova: r.prova,
         pii_riservate: riservato,
+        dati_specifici: riservato ? {} : (r.dati_specifici ?? {}),
       };
     });
 
